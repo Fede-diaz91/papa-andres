@@ -5586,10 +5586,10 @@ function arcaBuscarCuit(f, auto) {
   var avisoRep = repetido ? '<br>⚠ Ya tenés un ' + cfg.tipo + ' con este CUIT: <strong>' + ccEsc(repetido.nombre) + '</strong>' : '';
 
   arcaInfo(cfg, '⏳ Consultando el padrón de ARCA...' + avisoRep, 'info');
-  apiGet('consultarCuit', { cuit: c }).then(function(r) {
+  apiGet('consultarCuit', cfg.direccion ? { cuit: c, domicilio: 1 } : { cuit: c }).then(function(r) {
     if (!r || r.error || !r.ok || !r.nombre) {
       var msg = (r && (r.msg || r.error)) || '';
-      if (r && r.ok && !r.nombre) msg = 'La consulta a ARCA todavía no está habilitada en el servidor';
+      if (r && r.ok && !r.nombre) msg = 'La consulta de CUIT todavía no está habilitada en el servidor';
       arcaInfo(cfg, '✖ ' + ccEsc(msg || 'ARCA no devolvió datos') + (r && r.sinConfigurar ? '' : '. Podés cargar el nombre a mano.') + avisoRep, 'err');
       return;
     }

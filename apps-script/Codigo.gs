@@ -26,7 +26,7 @@ function doGet(e) {
     else if (action === 'ventasMes')        result = getVentasMesCompleto(mes, anio);
     else if (action === 'ventasExportar')   result = getVentasParaExportar(mes, anio);
     else if (action === 'proveedores')      result = getProveedores();
-    else if (action === 'consultarCuit')    result = consultarCuitArca(e.parameter.cuit);
+    else if (action === 'consultarCuit')    result = consultarCuitArca(e.parameter.cuit, e.parameter.domicilio === '1');
     else if (action === 'plataformas')      result = getPlataformas();
     else if (action === 'compras')          result = _getFiltered('Compras', mes, anio);
     else if (action === 'gastosFijos')      result = _getFiltered('GastosFijos', mes, anio);
