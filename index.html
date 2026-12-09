@@ -546,7 +546,7 @@ body{font-family:'Poppins',sans-serif;background:#f5f0e8;color:#1a1a1a;min-heigh
               <div><label class="form-label">Nombre *</label><input type="text" id="g-np-nombre" class="form-input"></div>
               <div><label class="form-label">Contacto</label><input type="text" id="g-np-contacto" class="form-input"></div>
               <div><label class="form-label">Teléfono</label><input type="text" id="g-np-telefono" class="form-input"></div>
-              <div><label class="form-label">CUIT</label><input type="text" id="g-np-cuit" class="form-input"></div>
+              <div><label class="form-label">CUIT</label><div style="display:flex;gap:6px"><input type="text" id="g-np-cuit" class="form-input" placeholder="30-00000000-0" inputmode="numeric" onchange="arcaAutoCuit('prov1')"><button type="button" class="btn btn-secondary btn-sm" style="white-space:nowrap" onclick="arcaBuscarCuit('prov1')" title="Traer la razón social desde el padrón de ARCA">🔎 ARCA</button></div><div id="g-np-arca" class="arca-info"></div></div>
             </div>
             <div style="display:flex;gap:8px;margin-top:10px"><button class="btn btn-primary btn-sm" onclick="gGuardarProv()">Guardar</button><button class="btn btn-secondary btn-sm" onclick="gTogglePanel('g-panel-prov')">Cancelar</button></div>
           </div>
@@ -588,7 +588,7 @@ body{font-family:'Poppins',sans-serif;background:#f5f0e8;color:#1a1a1a;min-heigh
               <div><label class="form-label">Nombre *</label><input type="text" id="g-pnp-nombre" class="form-input"></div>
               <div><label class="form-label">Contacto</label><input type="text" id="g-pnp-contacto" class="form-input"></div>
               <div><label class="form-label">Teléfono</label><input type="text" id="g-pnp-telefono" class="form-input"></div>
-              <div><label class="form-label">CUIT</label><input type="text" id="g-pnp-cuit" class="form-input"></div>
+              <div><label class="form-label">CUIT</label><div style="display:flex;gap:6px"><input type="text" id="g-pnp-cuit" class="form-input" placeholder="30-00000000-0" inputmode="numeric" onchange="arcaAutoCuit('prov2')"><button type="button" class="btn btn-secondary btn-sm" style="white-space:nowrap" onclick="arcaBuscarCuit('prov2')" title="Traer la razón social desde el padrón de ARCA">🔎 ARCA</button></div><div id="g-pnp-arca" class="arca-info"></div></div>
             </div>
             <div style="display:flex;gap:8px;margin-top:10px"><button class="btn btn-primary btn-sm" onclick="gGuardarProv2()">Guardar</button><button class="btn btn-secondary btn-sm" onclick="gTogglePanel('g-panel-prov2')">Cancelar</button></div>
           </div>
@@ -1049,7 +1049,7 @@ body{font-family:'Poppins',sans-serif;background:#f5f0e8;color:#1a1a1a;min-heigh
           <div class="card-title" id="cl-form-titulo">Nuevo cliente mayorista</div>
           <div class="form-grid-2">
             <div style="grid-column:1/-1"><label class="form-label">Nombre / razón social *</label><input type="text" id="cl-nombre" class="form-input" placeholder="Ej: Supermercado Norte"></div>
-            <div><label class="form-label">CUIT</label><input type="text" id="cl-cuit" class="form-input" placeholder="30-00000000-0"></div>
+            <div><label class="form-label">CUIT</label><div style="display:flex;gap:6px"><input type="text" id="cl-cuit" class="form-input" placeholder="30-00000000-0" inputmode="numeric" onchange="arcaAutoCuit('cliente')"><button type="button" class="btn btn-secondary btn-sm" style="white-space:nowrap" onclick="arcaBuscarCuit('cliente')" title="Traer la razón social desde el padrón de ARCA">🔎 ARCA</button></div><div id="cl-arca" class="arca-info"></div></div>
             <div><label class="form-label">Condición frente al IVA</label><select id="cl-iva" class="form-input"><option>Responsable Inscripto</option><option>Monotributo</option><option>Exento</option><option>Consumidor Final</option></select></div>
             <div><label class="form-label">Contacto</label><input type="text" id="cl-contacto" class="form-input"></div>
             <div><label class="form-label">Teléfono</label><input type="tel" id="cl-telefono" class="form-input"></div>
@@ -2359,7 +2359,7 @@ function gMostrarListaProveedores(){var cont=document.getElementById('g-lista-pr
 function gEliminarProveedor(id,nombre,idx){if(!confirm('¿Eliminar el proveedor "'+nombre+'"?'))return;apiPost('eliminarProveedor',{id:id}).then(function(r){if(r.ok){toast('Proveedor eliminado ✓');apiGet('proveedores').then(function(data){gProveedores=data||[];gMostrarListaProveedores();gLlenarSelectsProveedores();});}else toast('Error: '+(r.msg||''),false);});}
 function gGuardarProv(){gSaveProveedor('g-np-nombre','g-np-contacto','g-np-telefono','g-np-cuit','g-panel-prov');}
 function gGuardarProv2(){gSaveProveedor('g-pnp-nombre','g-pnp-contacto','g-pnp-telefono','g-pnp-cuit','g-panel-prov2');}
-function gSaveProveedor(nId,cId,tId,cuId,panelId){var nombre=document.getElementById(nId).value.trim();if(!nombre)return toast('El nombre es obligatorio',false);apiPost('agregarProveedor',{nombre:nombre,contacto:document.getElementById(cId).value,telefono:document.getElementById(tId).value,cuit:document.getElementById(cuId).value,notas:''}).then(function(){toast('Proveedor guardado ✓');document.getElementById(panelId).style.display='none';apiGet('proveedores').then(function(data){gProveedores=data||[];gLlenarSelectsProveedores();gMostrarListaProveedores();});});}
+function gSaveProveedor(nId,cId,tId,cuId,panelId){var nombre=document.getElementById(nId).value.trim();if(!nombre)return toast('El nombre es obligatorio',false);apiPost('agregarProveedor',{nombre:nombre,contacto:document.getElementById(cId).value,telefono:document.getElementById(tId).value,cuit:document.getElementById(cuId).value,notas:''}).then(function(){toast('Proveedor guardado ✓');document.getElementById(panelId).style.display='none';[nId,cId,tId,cuId].forEach(function(id){document.getElementById(id).value='';});arcaLimpiarInfo(cuId);apiGet('proveedores').then(function(data){gProveedores=data||[];gLlenarSelectsProveedores();gMostrarListaProveedores();});});}
 
 var _gHistorialCache = null, _gHistorialTipo = null;
 function gCargarHistorial(){var tipo=document.getElementById('h-tipo').value,mes=document.getElementById('h-mes').value,anio=document.getElementById('h-anio').value,cont=document.getElementById('g-tabla-historial'),cfg=gTablaConfig[tipo];_gHistorialCache=null;_gHistorialTipo=tipo;cont.innerHTML='<div class="loading">Cargando...</div>';apiGet(cfg.action,{mes:mes,anio:anio}).then(function(rows){_gHistorialCache=rows||[];gFiltrarTablaLocal();}).catch(function(){cont.innerHTML='<div class="loading">Error al cargar.</div>';});}
@@ -5040,6 +5040,7 @@ function ccLimpiarCliente() {
   document.getElementById('cl-nombre').readOnly = false;
   document.getElementById('cl-form-titulo').textContent = 'Nuevo cliente mayorista';
   document.getElementById('cl-cancelar').style.display = 'none';
+  arcaLimpiarInfo('cl-cuit');
 }
 
 function ccEditarCliente(i) {
@@ -5053,6 +5054,7 @@ function ccEditarCliente(i) {
   document.getElementById('cl-dias-wrap').style.display = c.aPlazo ? '' : 'none';
   document.getElementById('cl-nombre').readOnly = true;
   document.getElementById('cl-form-titulo').textContent = 'Editar cliente: ' + c.nombre;
+  arcaLimpiarInfo('cl-cuit');
   document.getElementById('cl-cancelar').style.display = '';
   document.getElementById('cl-form-titulo').scrollIntoView({ behavior: 'smooth', block: 'start' });
 }
@@ -5433,6 +5435,96 @@ function ccCuentaExcel() {
 
 // TOAST
 var _tt;
+// ============================================================
+// ARCA — búsqueda de razón social por CUIT (proveedores y clientes)
+// ============================================================
+var ARCA_FORMS = {
+  prov1:   { cuit: 'g-np-cuit',  nombre: 'g-np-nombre',  info: 'g-np-arca',  tipo: 'proveedor' },
+  prov2:   { cuit: 'g-pnp-cuit', nombre: 'g-pnp-nombre', info: 'g-pnp-arca', tipo: 'proveedor' },
+  cliente: { cuit: 'cl-cuit',    nombre: 'cl-nombre',    info: 'cl-arca',    tipo: 'cliente', iva: 'cl-iva', direccion: 'cl-direccion' }
+};
+function arcaSoloDigitos(c) { return String(c || '').replace(/\D/g, ''); }
+function arcaCuitValido(c) {
+  c = arcaSoloDigitos(c);
+  if (c.length !== 11) return false;
+  var pesos = [5, 4, 3, 2, 7, 6, 5, 4, 3, 2], suma = 0;
+  for (var i = 0; i < 10; i++) suma += parseInt(c.charAt(i), 10) * pesos[i];
+  var dv = 11 - (suma % 11);
+  if (dv === 11) dv = 0;
+  return dv !== 10 && dv === parseInt(c.charAt(10), 10);
+}
+function arcaFormatoCuit(c) {
+  c = arcaSoloDigitos(c);
+  return c.length === 11 ? c.substr(0, 2) + '-' + c.substr(2, 8) + '-' + c.substr(10) : c;
+}
+function arcaInfo(cfg, html, tipo) {
+  var el = document.getElementById(cfg.info); if (!el) return;
+  var colores = { ok: '#3d6b1f', err: 'var(--rojo)', aviso: '#92400e', info: '#8a7a5a' };
+  el.style.cssText = 'font-size:11px;margin-top:4px;line-height:1.4;color:' + (colores[tipo] || colores.info);
+  el.innerHTML = html;
+}
+function arcaLimpiarInfo(cuitId) {
+  Object.keys(ARCA_FORMS).forEach(function(k) {
+    if (ARCA_FORMS[k].cuit === cuitId) { var el = document.getElementById(ARCA_FORMS[k].info); if (el) el.innerHTML = ''; }
+  });
+}
+// Al salir del campo: si el CUIT está completo y todavía no hay nombre, busca solo
+function arcaAutoCuit(f) {
+  var cfg = ARCA_FORMS[f]; if (!cfg) return;
+  var c = arcaSoloDigitos(document.getElementById(cfg.cuit).value);
+  if (!c) { arcaInfo(cfg, ''); return; }
+  var nom = document.getElementById(cfg.nombre);
+  if (c.length === 11 && !nom.value.trim()) arcaBuscarCuit(f, true);
+  else if (c.length === 11 && !arcaCuitValido(c)) arcaInfo(cfg, '✖ El CUIT no es válido: revisá el dígito verificador', 'err');
+}
+function arcaBuscarCuit(f, auto) {
+  var cfg = ARCA_FORMS[f]; if (!cfg) return;
+  var inp = document.getElementById(cfg.cuit);
+  var c = arcaSoloDigitos(inp.value);
+  if (c.length !== 11) { arcaInfo(cfg, '✖ El CUIT tiene que tener 11 dígitos', 'err'); return; }
+  if (!arcaCuitValido(c)) { arcaInfo(cfg, '✖ El CUIT no es válido: revisá el dígito verificador', 'err'); return; }
+  inp.value = arcaFormatoCuit(c);
+
+  // ¿Ya está cargado?
+  var lista = cfg.tipo === 'proveedor' ? (gProveedores || []) : (_ccClientes || []);
+  var repetido = lista.filter(function(x) {
+    return arcaSoloDigitos(x.cuit) === c && !(cfg.tipo === 'cliente' && _ccEditCliente && String(_ccEditCliente.id) === String(x.id));
+  })[0];
+  var avisoRep = repetido ? '<br>⚠ Ya tenés un ' + cfg.tipo + ' con este CUIT: <strong>' + ccEsc(repetido.nombre) + '</strong>' : '';
+
+  arcaInfo(cfg, '⏳ Consultando el padrón de ARCA...' + avisoRep, 'info');
+  apiGet('consultarCuit', { cuit: c }).then(function(r) {
+    if (!r || r.error || !r.ok || !r.nombre) {
+      var msg = (r && (r.msg || r.error)) || '';
+      if (r && r.ok && !r.nombre) msg = 'La consulta a ARCA todavía no está habilitada en el servidor';
+      arcaInfo(cfg, '✖ ' + ccEsc(msg || 'ARCA no devolvió datos') + (r && r.sinConfigurar ? '' : '. Podés cargar el nombre a mano.') + avisoRep, 'err');
+      return;
+    }
+    var nom = document.getElementById(cfg.nombre);
+    var actual = nom.value.trim();
+    if (!nom.readOnly) {
+      if (!actual) nom.value = r.nombre;
+      else if (actual.toUpperCase() !== String(r.nombre).toUpperCase() && !auto &&
+               confirm('¿Reemplazar "' + actual + '" por la razón social que figura en ARCA?\n\n' + r.nombre)) nom.value = r.nombre;
+    }
+    if (cfg.iva && r.condicionIva) {
+      var sel = document.getElementById(cfg.iva);
+      if (Array.prototype.some.call(sel.options, function(o) { return o.value === r.condicionIva; })) sel.value = r.condicionIva;
+    }
+    if (cfg.direccion && r.domicilio) {
+      var dir = document.getElementById(cfg.direccion);
+      if (!dir.value.trim()) dir.value = r.domicilio;
+    }
+    var partes = ['✔ <strong>' + ccEsc(r.nombre) + '</strong>'];
+    if (r.condicionIva) partes.push(ccEsc(r.condicionIva));
+    if (r.domicilio) partes.push(ccEsc(r.domicilio));
+    var html = partes.join(' · ');
+    if (r.aviso) html += '<br>⚠ ' + ccEsc(r.aviso);
+    arcaInfo(cfg, html + avisoRep, (r.aviso || repetido) ? 'aviso' : 'ok');
+  }).catch(function() {
+    arcaInfo(cfg, '✖ No se pudo consultar ARCA (problema de conexión). Podés cargar el nombre a mano.' + avisoRep, 'err');
+  });
+}
 function toast(msg,ok){if(ok===undefined)ok=true;var el=document.getElementById('toast');el.textContent=msg;el.className='show '+(ok?'ok':'err');clearTimeout(_tt);_tt=setTimeout(function(){el.className='';},3000);}
 function v(id){var el=document.getElementById(id);return el?el.value.trim():'';}
 </script>
