@@ -159,6 +159,14 @@ function _getFiltered(sheetName, mes, anio) {
   }, []);
 }
 
+// Costo de compras del período: subtotal neto de IVA + impuestos internos (no se recuperan, son costo).
+// Las percepciones no suman: son a cuenta de impuestos.
+function _sumComprasCosto(mes, anio) {
+  return _getFiltered('Compras', mes, anio).reduce(function(sum, r) {
+    return sum + (parseFloat(r.Subtotal) || 0) + (parseFloat(r.ImpuestosInternos) || 0);
+  }, 0);
+}
+
 function _sumSheet(sheetName, mes, anio, colName) {
   return _getFiltered(sheetName, mes, anio).reduce(function(sum, r) {
     return sum + (parseFloat(r[colName]) || 0);
@@ -203,7 +211,7 @@ function getDashboardData(mes, anio) {
   var ivaDebito = ventasConIva - ventasMesActual.netas;
   var impuestosVenta = ventasMesActual.netas * (tasasMes.iibb + tasasMes.seh);
   var mesesConDatos = ventasPorMes.filter(function(v){return v.valor>0;}).map(function(v){return v.mes;});
-  var compras  = _sumSheet('Compras',         mes, anio, 'Subtotal');
+  var compras  = _sumComprasCosto(mes, anio);
   var gastosF  = _sumSheet('GastosFijos',     mes, anio, 'Monto');
   var gastosV  = _sumSheet('GastosVariables', mes, anio, 'Monto');
   var envios   = _sumSheet('Envíos',           mes, anio, 'Monto');
@@ -256,7 +264,7 @@ function getEstadoResultados(anio) {
   }
 
   var sheets = [
-    { nombre:'Compras',         campo:'compras',     col:'Subtotal'   },
+    { nombre:'Compras',         campo:'compras',     col:'Subtotal', extra:'ImpuestosInternos' },
     { nombre:'GastosVariables', campo:'gastosVar',   col:'Monto'      },
     { nombre:'Envíos',           campo:'envios',      col:'Monto'      },
     { nombre:'GastosFijos',     campo:'gastosFijos', col:'Monto'      },
@@ -271,11 +279,12 @@ function getEstadoResultados(anio) {
     var headers = data[0];
     var colIdx = headers.indexOf(cfg.col);
     if (colIdx < 0) return;
+    var colExtra = cfg.extra ? headers.indexOf(cfg.extra) : -1;  // Compras: + impuestos internos (son costo)
     data.slice(1).forEach(function(row) {
       if (!row[0]) return;
       var d = (row[0] instanceof Date) ? row[0] : new Date(row[0]);
       if (isNaN(d.getTime()) || d.getFullYear() !== anio) return;
-      meses[d.getMonth()][cfg.campo] += parseFloat(row[colIdx])||0;
+      meses[d.getMonth()][cfg.campo] += (parseFloat(row[colIdx])||0) + (colExtra >= 0 ? (parseFloat(row[colExtra])||0) : 0);
     });
   });
 
@@ -711,7 +720,7 @@ function registrarAlquiler(data) {
 // RESUMEN MENSUAL
 // ============================================================
 function getResumenMensual(mes, anio) {
-  var compras=_sumSheet('Compras',mes,anio,'Subtotal'), gastosFijos=_sumSheet('GastosFijos',mes,anio,'Monto'),
+  var compras=_sumComprasCosto(mes,anio), gastosFijos=_sumSheet('GastosFijos',mes,anio,'Monto'),
       gastosVar=_sumSheet('GastosVariables',mes,anio,'Monto'), envios=_sumSheet('Envíos',mes,anio,'Monto'),
       bienesDeUso=_sumSheet('BienesDeUso',mes,anio,'Monto'), alquiler=_sumSheet('Alquiler',mes,anio,'Monto'),
       salarios=_sumSheet('Salarios',mes,anio,'SueldoNeto'), retiros=_sumSheet('Retiros',mes,anio,'Monto');
@@ -1138,6 +1147,8 @@ function getPreciosUltimaCompra(fechaCorte) {
     var colInsumo = headers.indexOf('Insumo');
     var colPrecio = headers.indexOf('PrecioUnit');
     var colUnidad = headers.indexOf('Unidad');
+    var colCant   = headers.indexOf('Cantidad');
+    var colImpInt = headers.indexOf('ImpuestosInternos');
     if (colFecha  < 0) colFecha  = 0;
     if (colInsumo < 0) colInsumo = 2;
     if (colPrecio < 0) colPrecio = 5;
@@ -1146,6 +1157,10 @@ function getPreciosUltimaCompra(fechaCorte) {
       var insumo = String(row[colInsumo] || '').trim().toUpperCase();
       var precio = parseFloat(row[colPrecio]) || 0;
       if (!insumo || precio <= 0) return;
+      // Impuestos internos de la línea: se suman al costo unitario (internos ÷ cantidad)
+      var impInt = colImpInt >= 0 ? (parseFloat(row[colImpInt]) || 0) : 0;
+      var cant = colCant >= 0 ? (parseFloat(row[colCant]) || 0) : 0;
+      if (impInt > 0 && cant > 0) precio += impInt / cant;
       // Compras sin unidad real (OTROS o vacía) son el total de una factura, no un precio unitario: no se usan para costear.
       var unidad = String(row[colUnidad] || '').trim().toUpperCase();
       if (!unidad || unidad === 'OTROS') return;
