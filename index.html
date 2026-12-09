@@ -778,6 +778,7 @@ body{font-family:'Poppins',sans-serif;background:#f5f0e8;color:#1a1a1a;min-heigh
                 <option value="Calzones">Calzones</option>
                 <option value="Empanadas">Empanadas</option>
                 <option value="Sanguches">Sanguches</option>
+                <option value="Bebidas">Bebidas</option>
                 <option value="Otros">Otros</option>
               </select></div>
             <div><label class="form-label">En carta</label>
@@ -953,7 +954,7 @@ body{font-family:'Poppins',sans-serif;background:#f5f0e8;color:#1a1a1a;min-heigh
     <div class="card" id="ep-bloque-prod" style="margin-bottom:14px;padding:14px 18px">
       <div class="card-title">Datos generales</div>
       <div class="form-grid-2" style="margin-bottom:10px">
-        <div><label class="form-label">Rubro</label><select id="ep-rubro" class="form-input"><option value="Pizzas">Pizzas</option><option value="Pizzas individuales">Pizzas individuales</option><option value="Pizzas super">Pizzas super</option><option value="Calzones">Calzones</option><option value="Empanadas">Empanadas</option><option value="Sanguches">Sanguches</option><option value="Otros">Otros</option></select></div>
+        <div><label class="form-label">Rubro</label><select id="ep-rubro" class="form-input"><option value="Pizzas">Pizzas</option><option value="Pizzas individuales">Pizzas individuales</option><option value="Pizzas super">Pizzas super</option><option value="Calzones">Calzones</option><option value="Empanadas">Empanadas</option><option value="Sanguches">Sanguches</option><option value="Bebidas">Bebidas</option><option value="Otros">Otros</option></select></div>
         <div><label class="form-label">En carta</label><select id="ep-carta" class="form-input"><option value="SI">Sí</option><option value="NO">No</option></select></div>
         <div><label class="form-label">Costo objetivo (% del precio)</label><input type="number" id="ep-foodcost" class="form-input" min="1" max="100"></div>
       </div>
@@ -2883,7 +2884,7 @@ var _prodCache = null;
 var _prodEditando = null;
 var _modoEdicion = 'producto'; // 'producto' | 'subreceta'
 
-var RUBROS_PROD = ['Pizzas','Pizzas individuales','Pizzas super','Calzones','Empanadas','Sanguches','Otros'];
+var RUBROS_PROD = ['Pizzas','Pizzas individuales','Pizzas super','Calzones','Empanadas','Sanguches','Bebidas','Otros'];
 
 function prodInicializar() {
   if (!_prodCache) prodCargar();
