@@ -463,7 +463,7 @@ body{font-family:'Poppins',sans-serif;background:#f5f0e8;color:#1a1a1a;min-heigh
                 <optgroup label="Tiques nota de débito"><option>TIQUE NOTA DE DÉBITO A</option><option>TIQUE NOTA DE DÉBITO B</option></optgroup>
                 <optgroup label="Tiques nota de crédito"><option>TIQUE NOTA DE CRÉDITO A</option><option>TIQUE NOTA DE CRÉDITO B</option></optgroup>
               </select></div>
-              <div><label class="form-label">N° Comprobante</label><input type="text" id="g-comprobante" class="form-input" placeholder="Ej: 0001-00001234"></div>
+              <div><label class="form-label">N° Comprobante <span style="font-size:10px;color:#8a7a5a;font-weight:400">(punto de venta – número)</span></label><div style="display:flex;gap:6px;align-items:center"><input type="text" id="g-comp-pv" class="form-input" style="width:42%" inputmode="numeric" maxlength="5" placeholder="P. venta" oninput="this.value=this.value.replace(/\D/g,'')" onblur="gCompPad(this,5)"><span style="color:#8a7a5a">–</span><input type="text" id="g-comp-nro" class="form-input" inputmode="numeric" maxlength="8" placeholder="Número" oninput="this.value=this.value.replace(/\D/g,'')" onblur="gCompPad(this,8)"></div></div>
               <div><label class="form-label">IVA %</label><select id="g-iva" class="form-input" onchange="document.getElementById('g-iva-monto').dataset.manual='0';gCalcMontos()"><option value="0">0% (exento)</option><option value="10.5">10,5%</option><option value="21" selected>21%</option><option value="27">27%</option></select></div>
             </div>
             <div id="g-tipo-comp-info" style="display:none;margin-bottom:10px;border-radius:8px;padding:8px 12px;font-size:12px;line-height:1.6"></div>
@@ -483,6 +483,8 @@ body{font-family:'Poppins',sans-serif;background:#f5f0e8;color:#1a1a1a;min-heigh
               <div><label class="form-label">Percepción IVA $</label><input type="number" id="g-perc-iva" class="form-input" min="0" step="0.01" placeholder="0,00" oninput="gCalcTotal()"></div>
               <div><label class="form-label">Percepción IIBB $</label><input type="number" id="g-perc-iibb" class="form-input" min="0" step="0.01" placeholder="0,00" oninput="gCalcTotal()"></div>
               <div><label class="form-label">Percepción Ganancias $</label><input type="number" id="g-perc-gan" class="form-input" min="0" step="0.01" placeholder="0,00" oninput="gCalcTotal()"></div>
+              <div><label class="form-label">Percepción Municipalidad $</label><input type="number" id="g-perc-muni" class="form-input" min="0" step="0.01" placeholder="0,00" oninput="gCalcTotal()"></div>
+              <div><label class="form-label">Impuestos Internos $</label><input type="number" id="g-imp-int" class="form-input" min="0" step="0.01" placeholder="0,00" oninput="gCalcTotal()"></div>
               <div><label class="form-label" style="color:var(--verde);font-weight:600">Total a pagar $</label><input type="number" id="g-total-pagar" class="form-input" readonly placeholder="0,00" style="font-weight:600;background:#f2f7e8;border-color:var(--oliva)"></div>
             </div>
           </div>
@@ -1355,7 +1357,7 @@ var _plataformas = [];
 var _itemCount = 0;
 var gTipoActual = 'compra', gNatActual = 'variable', gInsumos = G_INSUMOS.slice(), gProveedores = [];
 var gTablaConfig = {
-  compras:     {action:'compras',       deleteAction:'eliminarCompra',       cols:['Fecha','Proveedor','Insumo','Unidad','Cantidad','PrecioUnit','Subtotal','IVA%','IVAMonto','MontoTotal','TipoComprobante','Comprobante']},
+  compras:     {action:'compras',       deleteAction:'eliminarCompra',       cols:['Fecha','Proveedor','Insumo','Unidad','Cantidad','PrecioUnit','Subtotal','IVA%','IVAMonto','PercepcionIVA','PercepcionIIBB','PercepcionGanancias','PercepcionMunicipal','ImpuestosInternos','MontoTotal','TipoComprobante','Comprobante']},
   gastosFijos: {action:'gastosFijos',   deleteAction:'eliminarGastoFijo',    cols:['Fecha','Concepto','Categoría','Período','Monto','Proveedor']},
   gastosVar:   {action:'gastosVariables',deleteAction:'eliminarGastoVariable',cols:['Fecha','Concepto','Categoría','Monto','Proveedor']},
   envios:      {action:'envios',        deleteAction:'eliminarEnvio',        cols:['Fecha','Plataforma','Descripción','Monto']},
@@ -1377,11 +1379,12 @@ document.addEventListener('DOMContentLoaded', function() {
   // Cargar insumos dinámicamente desde la API (fuente única de verdad)
   apiGet('insumos').then(function(data) {
     G_INSUMOS = (data || []).map(function(i){ return i.nombre; });
-    gInsumos  = G_INSUMOS.slice();
+    gInsumos  = G_INSUMOS.slice(); gRefrescarItemsInsumos();
     // Poblar mapa nombre->info para auto-UM en compras
     _gInsumosMap = {};
     (data||[]).forEach(function(i){ _gInsumosMap[i.nombre] = {unidad:i.unidad,categoria:i.categoria}; });
     gLlenarInsumos();
+    gRefrescarItemsInsumos();
   }).catch(function(){ });
   // Precarga background de datos comunes
   apiGet('plataformas').then(function(lista){ _plataformas=lista||[]; renderSelectPlataformas(); }).catch(function(){});
@@ -2189,39 +2192,79 @@ function gGuardarInsumo(){
   apiPost("agregarInsumo", { nombre: nombre, unidad: "", categoria: "" }).then(function(r) {
     if (r.ok) {
       G_INSUMOS.push(nombre);
-      gInsumos = G_INSUMOS.slice();
+      gInsumos = G_INSUMOS.slice(); gRefrescarItemsInsumos();
       gLlenarInsumos();
       document.getElementById("g-insumo").value = nombre;
       document.getElementById("g-ni-nombre").value = "";
       document.getElementById("g-panel-insumo").style.display = "none";
-      toast("Insumo \"" + nombre + "\" agregado 2713");
+      toast("Insumo \"" + nombre + "\" agregado ✓");
     } else toast("Error: " + (r.msg || ""), false);
   });
 }
 function gMostrarVidaUtil(){var cat=document.getElementById('g-cat-bien').value;var info=document.getElementById('g-vida-util-info');if(cat&&G_VIDA_UTIL[cat]){document.getElementById('g-vida-util-anos').textContent=G_VIDA_UTIL[cat];info.style.display='block';}else{info.style.display='none';}}
 // ── Sistema multi-ítem de compras ──
 var _gCompraItems = 0;
+// Lista de insumos para un ítem, filtrada por palabras clave (sin importar mayúsculas ni acentos)
+function gNormTxt(t){ return String(t||'').toUpperCase().normalize('NFD').replace(/[̀-ͯ]/g,'').trim(); }
+function gOpcionesInsumos(filtro){
+  var palabras = gNormTxt(filtro).split(/\s+/).filter(Boolean);
+  var lista = gInsumos.filter(function(ins){ var n = gNormTxt(ins); return palabras.every(function(p){ return n.indexOf(p) >= 0; }); });
+  var html = '<option value="">' + (palabras.length ? (lista.length ? '— ' + lista.length + ' coincidencia' + (lista.length !== 1 ? 's' : '') + ' —' : '— Sin coincidencias —') : '— Insumo —') + '</option>';
+  lista.forEach(function(ins){ html += '<option value="'+ccEsc(ins)+'">'+ccEsc(ins)+'</option>'; });
+  html += '<option value="OTROS">+ Otro...</option>';
+  return { html: html, lista: lista };
+}
+function gFiltrarInsumoItem(id){
+  var sel = document.getElementById('ic-ins-'+id); if (!sel) return;
+  var previo = sel.value;
+  var r = gOpcionesInsumos(document.getElementById('ic-buscar-'+id).value);
+  sel.innerHTML = r.html;
+  if (previo && [].some.call(sel.options, function(o){ return o.value === previo; })) sel.value = previo;
+  else if (r.lista.length === 1) sel.value = r.lista[0];
+  else sel.value = '';
+  if (sel.value !== previo) gItemInsumoChange(id);
+}
+// Cuando llegan los insumos de la API, se actualizan los ítems que ya estaban en pantalla
+// (el primer ítem se crea antes de que termine de cargar la lista).
+function gRefrescarItemsInsumos(){
+  for (var i = 1; i <= _gCompraItems; i++){
+    var sel = document.getElementById('ic-ins-'+i); if (!sel) continue;
+    var txt = document.getElementById('ic-ins-txt-'+i);
+    var previo = sel.value;
+    if (previo === 'OTROS' && txt && gInsumos.indexOf(txt.value.trim().toUpperCase()) >= 0) { previo = txt.value.trim().toUpperCase(); txt.value = ''; txt.style.display = 'none'; }
+    sel.innerHTML = gOpcionesInsumos(document.getElementById('ic-buscar-'+i).value).html;
+    if (previo && [].some.call(sel.options, function(o){ return o.value === previo; })) sel.value = previo;
+  }
+}
 function gAgregarItemCompra(){
   _gCompraItems++;
   var id = _gCompraItems;
   var div = document.createElement('div');
   div.className = 'item-compra-row';
   div.id = 'ic-row-' + id;
-  var optsIns = '<option value="">— Insumo —</option>';
-  gInsumos.forEach(function(ins){ optsIns += '<option value="'+ins+'">'+ins+'</option>'; });
-  optsIns += '<option value="OTROS">+ Otro...</option>';
   div.innerHTML =
     '<div><label class="form-label" style="font-size:10px">Insumo *</label>' +
-      '<select class="form-input" id="ic-ins-'+id+'" onchange="gItemInsumoChange('+id+')">' + optsIns + '</select>' +
+      '<input type="search" class="form-input" id="ic-buscar-'+id+'" placeholder="🔍 Buscar por palabra..." autocomplete="off" style="margin-bottom:4px" oninput="gFiltrarInsumoItem('+id+')">' +
+      '<select class="form-input" id="ic-ins-'+id+'" onchange="gItemInsumoChange('+id+')">' + gOpcionesInsumos('').html + '</select>' +
       '<input type="text" class="form-input" id="ic-ins-txt-'+id+'" placeholder="Nombre del insumo" style="display:none;margin-top:4px">' +
     '</div>' +
     '<div><label class="form-label" style="font-size:10px">Unidad <span id="ic-um-'+id+'" style="color:var(--oliva);font-style:italic;font-size:9px"></span></label>' +
-      '<select class="form-input" id="ic-um-sel-'+id+'"><option value="">UM</option><option>KG</option><option>LT</option><option>UNIDAD</option><option>ATADO</option><option>PAQUETE</option><option>LATA</option><option>BOTELLA</option><option>OTROS</option></select>' +
+      '<select class="form-input" id="ic-um-sel-'+id+'" onchange="gItemUmChange('+id+')"><option value="">UM</option><option>KG</option><option>LT</option><option>UNIDAD</option><option>ATADO</option><option>PAQUETE</option><option>LATA</option><option>BOTELLA</option><option>OTROS</option></select>' +
     '</div>' +
-    '<div><label class="form-label" style="font-size:10px">Cantidad</label><input type="number" class="form-input" id="ic-cant-'+id+'" min="0" step="0.001" placeholder="0" oninput="gCalcItemCompra('+id+')"></div>' +
-    '<div><label class="form-label" style="font-size:10px">Precio unit. s/IVA</label><input type="number" class="form-input" id="ic-pu-'+id+'" min="0" step="0.01" placeholder="0,00" oninput="gCalcItemCompra('+id+')"></div>' +
+    '<div><label class="form-label" style="font-size:10px" id="ic-cant-lbl-'+id+'">Cantidad</label><input type="number" class="form-input" id="ic-cant-'+id+'" min="0" step="0.001" placeholder="0" oninput="gCalcItemCompra('+id+')"></div>' +
+    '<div><label class="form-label" style="font-size:10px" id="ic-pu-lbl-'+id+'">Precio unit. s/IVA</label><input type="number" class="form-input" id="ic-pu-'+id+'" min="0" step="0.01" placeholder="0,00" oninput="gCalcItemCompra('+id+')"></div>' +
     '<div class="ic-sub" id="ic-sub-'+id+'">$ 0</div>' +
-    '<button type="button" onclick="gQuitarItemCompra('+id+')" style="background:#fff0f0;border:none;border-radius:6px;color:var(--rojo);cursor:pointer;width:32px;height:32px;font-size:14px;align-self:flex-end">✕</button>';
+    '<button type="button" onclick="gQuitarItemCompra('+id+')" style="background:#fff0f0;border:none;border-radius:6px;color:var(--rojo);cursor:pointer;width:32px;height:32px;font-size:14px;align-self:flex-end">✕</button>' +
+    // Contenido del paquete: solo visible con UM = PAQUETE
+    '<div id="ic-paq-'+id+'" style="display:none;grid-column:1/-1;background:#fff8e6;border:1px dashed #f4a21d;border-radius:8px;padding:8px 10px;font-size:12px;color:#6b5a3a">' +
+      '<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">' +
+        '<span>📦 Cada paquete trae</span>' +
+        '<input type="number" class="form-input" id="ic-paq-cant-'+id+'" min="0" step="0.001" placeholder="Ej: 12" style="width:90px" oninput="gCalcItemCompra('+id+')">' +
+        '<select class="form-input" id="ic-paq-um-'+id+'" style="width:110px" onchange="gCalcItemCompra('+id+')"><option>UNIDAD</option><option>KG</option><option>LT</option></select>' +
+        '<span id="ic-paq-res-'+id+'" style="font-weight:600;color:var(--verde)"></span>' +
+      '</div>' +
+      '<div style="font-size:10px;color:#8a7a5a;margin-top:4px">Se graba convertido a la unidad del contenido (cantidad total y precio por unidad), para que el costo de las recetas tome el precio unitario y no el del paquete.</div>' +
+    '</div>';
   document.getElementById('g-items-compra').appendChild(div);
   // Mostrar total items si no está
   if (!document.getElementById('ic-total-row')) {
@@ -2238,18 +2281,36 @@ function gItemInsumoChange(id){
   if (sel.value !== 'OTROS') txt.value = '';
   // Auto-completar UM desde _gInsumosMap
   var info = _gInsumosMap[sel.value];
+  var hint = document.getElementById('ic-um-'+id);
   if (info && info.unidad) {
     var umSel = document.getElementById('ic-um-sel-'+id);
-    var hint  = document.getElementById('ic-um-'+id);
-    umSel.value = info.unidad;
+    if (umSel.value !== 'PAQUETE') gSelectAsegurar(umSel, info.unidad, info.unidad);
     hint.textContent = '(' + info.unidad + ')';
-  }
+    var paqUm = document.getElementById('ic-paq-um-'+id);
+    if (paqUm && [].some.call(paqUm.options, function(o){ return o.value === info.unidad; })) paqUm.value = info.unidad;
+  } else hint.textContent = '';
+  gItemUmChange(id);
+}
+function gItemUmChange(id){
+  var esPaq = document.getElementById('ic-um-sel-'+id).value === 'PAQUETE';
+  document.getElementById('ic-paq-'+id).style.display = esPaq ? '' : 'none';
+  document.getElementById('ic-cant-lbl-'+id).textContent = esPaq ? 'Paquetes' : 'Cantidad';
+  document.getElementById('ic-pu-lbl-'+id).textContent = esPaq ? 'Precio x paquete s/IVA' : 'Precio unit. s/IVA';
+  gCalcItemCompra(id);
 }
 function gCalcItemCompra(id){
   var cant = parseFloat(document.getElementById('ic-cant-'+id).value)||0;
   var pu   = parseFloat(document.getElementById('ic-pu-'+id).value)||0;
   var sub  = cant * pu;
   document.getElementById('ic-sub-'+id).textContent = '$ ' + sub.toLocaleString('es-AR',{minimumFractionDigits:2,maximumFractionDigits:2});
+  var res = document.getElementById('ic-paq-res-'+id);
+  if (res) {
+    var cont = parseFloat(document.getElementById('ic-paq-cant-'+id).value)||0;
+    var um = document.getElementById('ic-paq-um-'+id).value;
+    res.textContent = (document.getElementById('ic-um-sel-'+id).value === 'PAQUETE' && cont > 0)
+      ? '→ ' + (cant * cont).toLocaleString('es-AR',{maximumFractionDigits:3}) + ' ' + um + ' a $ ' + (pu / cont).toLocaleString('es-AR',{minimumFractionDigits:2,maximumFractionDigits:4}) + ' c/u'
+      : '';
+  }
   gCalcMontos();
 }
 function gQuitarItemCompra(id){
@@ -2257,8 +2318,10 @@ function gQuitarItemCompra(id){
   if (row) row.remove();
   gCalcMontos();
 }
+var _gItemsError = '';
 function gGetItemsCompra(){
   var items = [];
+  _gItemsError = '';
   for (var i=1; i<=_gCompraItems; i++){
     var row = document.getElementById('ic-row-'+i);
     if (!row) continue;
@@ -2269,7 +2332,20 @@ function gGetItemsCompra(){
     var cant   = parseFloat(document.getElementById('ic-cant-'+i).value)||0;
     var pu     = parseFloat(document.getElementById('ic-pu-'+i).value)||0;
     if (!insumo || cant <= 0 || pu <= 0) continue;
-    items.push({insumo:insumo, unidad:unidad, cantidad:cant, precioUnit:pu, subtotal:cant*pu, notas:row.dataset.notas||''});
+    var notas = row.dataset.notas || '';
+    var item = {insumo:insumo, unidad:unidad, cantidad:cant, precioUnit:pu, subtotal:cant*pu, notas:notas};
+    if (unidad === 'PAQUETE') {
+      // Paquete: se graba en la unidad del contenido (ej. 2 paquetes x 12 u a $1.200 → 24 UNIDAD a $100)
+      var contenido = parseFloat(document.getElementById('ic-paq-cant-'+i).value)||0;
+      var umCont = document.getElementById('ic-paq-um-'+i).value;
+      if (contenido <= 0) { _gItemsError = 'Indicá cuántas unidades trae cada paquete de ' + insumo; continue; }
+      var nota = cant + ' PAQUETE' + (cant !== 1 ? 'S' : '') + ' x ' + contenido + ' ' + umCont;
+      item.unidad = umCont;
+      item.cantidad = Math.round(cant * contenido * 1000) / 1000;
+      item.precioUnit = pu / contenido;
+      item.notas = notas ? notas + ' · ' + nota : nota;
+    }
+    items.push(item);
   }
   return items;
 }
@@ -2301,12 +2377,18 @@ function gCalcTotal(){
   var pIVA  = parseFloat(document.getElementById('g-perc-iva').value)||0;
   var pIIBB = parseFloat(document.getElementById('g-perc-iibb').value)||0;
   var pGan  = parseFloat(document.getElementById('g-perc-gan').value)||0;
-  document.getElementById('g-total-pagar').value = (sub + iva + pIVA + pIIBB + pGan).toFixed(2);
+  var pMuni = parseFloat(document.getElementById('g-perc-muni').value)||0;
+  var iInt  = parseFloat(document.getElementById('g-imp-int').value)||0;
+  document.getElementById('g-total-pagar').value = (sub + iva + pIVA + pIIBB + pGan + pMuni + iInt).toFixed(2);
 }
 function gGuardar(){var fecha=document.getElementById('g-fecha').value,notas=document.getElementById('g-notas').value,prov=document.getElementById('g-proveedor').value;if(!fecha)return toast('La fecha es obligatoria',false);if(gTipoActual==='compra'){
   var items=gGetItemsCompra();
+  if(_gItemsError) return toast(_gItemsError,false);
   if(!items.length) return toast('Agregá al menos un ítem con insumo, cantidad y precio',false);
-  var comprobante=document.getElementById('g-comprobante').value;
+  var compPv=document.getElementById('g-comp-pv').value.trim(), compNro=document.getElementById('g-comp-nro').value.trim();
+  if(compNro&&!compPv) return toast('Completá el punto de venta del comprobante',false);
+  if(compPv&&!compNro) return toast('Completá el número del comprobante',false);
+  var comprobante=gComprobanteTexto();
   var tipoComp=document.getElementById('g-tipo-comp').value;
   var ivaPct=document.getElementById('g-iva').value;
   var subtotalTotal=parseFloat(document.getElementById('g-subtotal').value)||0;
@@ -2314,6 +2396,8 @@ function gGuardar(){var fecha=document.getElementById('g-fecha').value,notas=doc
   var percIVA=parseFloat(document.getElementById('g-perc-iva').value)||0;
   var percIIBB=parseFloat(document.getElementById('g-perc-iibb').value)||0;
   var percGan=parseFloat(document.getElementById('g-perc-gan').value)||0;
+  var percMuni=parseFloat(document.getElementById('g-perc-muni').value)||0;
+  var impInt=parseFloat(document.getElementById('g-imp-int').value)||0;
   var totalPagar=parseFloat(document.getElementById('g-total-pagar').value)||0;
   // IVA y percepciones se reparten entre los ítems en proporción a su subtotal.
   // La factura se graba completa en una sola operación (el control de comprobante duplicado se hace una vez).
@@ -2326,6 +2410,8 @@ function gGuardar(){var fecha=document.getElementById('g-fecha').value,notas=doc
       percepcionIVA:Math.round(percIVA*proporcion*100)/100,
       percepcionIIBB:Math.round(percIIBB*proporcion*100)/100,
       percepcionGanancias:Math.round(percGan*proporcion*100)/100,
+      percepcionMunicipal:Math.round(percMuni*proporcion*100)/100,
+      impuestosInternos:Math.round(impInt*proporcion*100)/100,
       notas:it.notas||''
     };
   });
@@ -2351,9 +2437,13 @@ function gGuardar(){var fecha=document.getElementById('g-fecha').value,notas=doc
     else toast('Error al guardar la compra: '+((r&&(r.msg||r.error))||''),false);
   }).catch(function(e){toast('Error: '+e.message,false);});
 }else if(gTipoActual==='gasto'){if(!gNatActual)return toast('Seleccioná si el gasto es Fijo o Variable',false);var concepto=document.getElementById('g-concepto').value.trim(),monto=document.getElementById('g-monto-gasto').value;if(!concepto||!monto)return toast('Completá concepto y monto',false);apiPost(gNatActual==='fijo'?'registrarGastoFijo':'registrarGastoVariable',{fecha:fecha,concepto:concepto,categoria:document.getElementById('g-cat-gasto').value,periodo:document.getElementById('g-periodo-gasto').value,monto:monto,proveedor:prov,notas:notas}).then(function(r){if(r.ok){toast('Guardado ✓');gLimpiarForm();}else toast('Error',false);});}else if(gTipoActual==='envio'){var plat=document.getElementById('g-plataforma').value,mEnv=document.getElementById('g-monto-envio').value;if(!plat||!mEnv)return toast('Completá plataforma y monto',false);apiPost('registrarEnvio',{fecha:fecha,plataforma:plat,descripcion:document.getElementById('g-desc-envio').value,monto:mEnv,notas:notas}).then(function(r){if(r.ok){toast('Guardado ✓');gLimpiarForm();}else toast('Error',false);});}else if(gTipoActual==='bien'){var cat=document.getElementById('g-cat-bien').value,desc=document.getElementById('g-desc-bien').value.trim(),mBien=document.getElementById('g-monto-bien').value;if(!cat||!desc||!mBien)return toast('Completá categoría, descripción y monto',false);apiPost('registrarBienDeUso',{fecha:fecha,categoria:cat,descripcion:desc,proveedor:prov,monto:mBien,notas:notas}).then(function(r){if(r.ok){toast('Guardado ✓');gLimpiarForm();}else toast('Error',false);});}else if(gTipoActual==='alquiler'){var per=document.getElementById('g-periodo-alq').value.trim(),mAlq=document.getElementById('g-monto-alq').value;if(!per||!mAlq)return toast('Completá período y monto',false);apiPost('registrarAlquiler',{fecha:fecha,periodo:per,monto:mAlq,notas:notas}).then(function(r){if(r.ok){toast('Guardado ✓');gLimpiarForm();}else toast('Error',false);});}}
-function gLimpiarForm(){var hoy=fechaLocalISO(new Date());document.getElementById('g-fecha').value=hoy;var gap=document.getElementById('g-aplazo');if(gap){gap.checked=false;document.getElementById('g-vencimiento').value='';gOnAPlazo();}['g-comprobante','g-concepto','g-cat-gasto','g-periodo-gasto','g-monto-gasto','g-plataforma','g-desc-envio','g-monto-envio','g-cat-bien','g-desc-bien','g-monto-bien','g-periodo-alq','g-monto-alq','g-notas','g-subtotal','g-iva-monto','g-perc-iva','g-perc-iibb','g-perc-gan','g-total-pagar'].forEach(function(id){var el=document.getElementById(id);if(el)el.value='';});var ivaEl=document.getElementById('g-iva');if(ivaEl)ivaEl.value='21';var tcEl=document.getElementById('g-tipo-comp');if(tcEl){tcEl.value='';gOnTipoComp(false);}document.getElementById('g-vida-util-info').style.display='none';if(gTipoActual==='gasto'){document.querySelectorAll('.nat-sel-btn').forEach(function(b){b.classList.remove('active');});gNatActual=null;}// Limpiar ítems de compra
+function gLimpiarForm(){var hoy=fechaLocalISO(new Date());document.getElementById('g-fecha').value=hoy;var gap=document.getElementById('g-aplazo');if(gap){gap.checked=false;document.getElementById('g-vencimiento').value='';gOnAPlazo();}['g-concepto','g-cat-gasto','g-periodo-gasto','g-monto-gasto','g-plataforma','g-desc-envio','g-monto-envio','g-cat-bien','g-desc-bien','g-monto-bien','g-periodo-alq','g-monto-alq','g-notas','g-subtotal','g-iva-monto','g-perc-iva','g-perc-iibb','g-perc-gan','g-perc-muni','g-imp-int','g-total-pagar','g-comp-pv','g-comp-nro'].forEach(function(id){var el=document.getElementById(id);if(el)el.value='';});var ivaEl=document.getElementById('g-iva');if(ivaEl)ivaEl.value='21';var tcEl=document.getElementById('g-tipo-comp');if(tcEl){tcEl.value='';gOnTipoComp(false);}document.getElementById('g-vida-util-info').style.display='none';if(gTipoActual==='gasto'){document.querySelectorAll('.nat-sel-btn').forEach(function(b){b.classList.remove('active');});gNatActual=null;}// Limpiar ítems de compra
 var cont=document.getElementById('g-items-compra');if(cont)cont.innerHTML='';var tot=document.getElementById('ic-total-row');if(tot)tot.remove();_gCompraItems=0;// Agregar un ítem vacío nuevo si estamos en compra
 if(gTipoActual==='compra'){setTimeout(function(){gAgregarItemCompra();},50);}}
+// N° de comprobante: punto de venta (5 dígitos) + número (8 dígitos) → "00001-00001234"
+function gCompPad(el,n){var v=String(el.value||'').replace(/\D/g,'');el.value=v?('0'.repeat(n)+v).slice(-Math.max(n,v.length)):'';}
+function gComprobanteTexto(){var pv=String(document.getElementById('g-comp-pv').value||'').replace(/\D/g,''),nro=String(document.getElementById('g-comp-nro').value||'').replace(/\D/g,'');if(!pv&&!nro)return '';if(pv.length<5)pv=('00000'+pv).slice(-5);if(nro.length<8)nro=('00000000'+nro).slice(-8);return pv+'-'+nro;}
+function gComprobanteSetear(t){var pv=document.getElementById('g-comp-pv'),nro=document.getElementById('g-comp-nro');t=String(t||'').trim();var m=t.match(/^\D*(\d+)\D+(\d+)\D*$/);if(m){pv.value=m[1];nro.value=m[2];gCompPad(pv,5);gCompPad(nro,8);}else{pv.value='';nro.value=t.replace(/\D/g,'');if(t&&t.replace(/\D/g,'')!==t)toast('El comprobante grabado ("'+t+'") no tenía el formato punto de venta – número: revisalo',false);}}
 function gLlenarSelectsProveedores(){var sel=document.getElementById('g-proveedor');if(!sel)return;sel.innerHTML='<option value="">Sin proveedor</option>';gProveedores.forEach(function(p){sel.appendChild(new Option(p.nombre,p.nombre));});}
 function gMostrarListaProveedores(){var cont=document.getElementById('g-lista-proveedores');if(!cont)return;if(!gProveedores.length){cont.innerHTML='<div class="loading">No hay proveedores.</div>';return;}var html='<div class="g-tabla-wrap"><table class="g-tabla"><thead><tr><th>Nombre</th><th>Contacto</th><th>Teléfono</th><th>CUIT</th><th style="width:44px"></th></tr></thead><tbody>';gProveedores.forEach(function(p,idx){html+='<tr><td>'+p.nombre+'</td><td>'+(p.contacto||'-')+'</td><td>'+(p.telefono||'-')+'</td><td>'+(p.cuit||'-')+'</td><td><button onclick="gEliminarProveedor(\''+p.id+'\',\''+p.nombre+'\','+idx+')" style="background:#fff0f0;border:none;border-radius:5px;color:var(--rojo);cursor:pointer;padding:3px 8px;font-size:13px;line-height:1" title="Eliminar">🗑</button></td></tr>';});html+='</tbody></table></div>';cont.innerHTML=html;}
 function gEliminarProveedor(id,nombre,idx){if(!confirm('¿Eliminar el proveedor "'+nombre+'"?'))return;apiPost('eliminarProveedor',{id:id}).then(function(r){if(r.ok){toast('Proveedor eliminado ✓');apiGet('proveedores').then(function(data){gProveedores=data||[];gMostrarListaProveedores();gLlenarSelectsProveedores();});}else toast('Error: '+(r.msg||''),false);});}
@@ -2432,7 +2522,8 @@ function gAgruparCompras(rows) {
     g.items.push(r);
     g.subtotal += parseFloat(r.Subtotal) || 0;
     g.iva += parseFloat(r.IVAMonto) || 0;
-    g.percepciones += (parseFloat(r.PercepcionIVA) || 0) + (parseFloat(r.PercepcionIIBB) || 0) + (parseFloat(r.PercepcionGanancias) || 0);
+    g.percepciones += (parseFloat(r.PercepcionIVA) || 0) + (parseFloat(r.PercepcionIIBB) || 0) + (parseFloat(r.PercepcionGanancias) || 0) +
+                      (parseFloat(r.PercepcionMunicipal) || 0) + (parseFloat(r.ImpuestosInternos) || 0);
     g.total += parseFloat(r.MontoTotal) || 0;
   });
   // Más recientes primero; a igual fecha, el último cargado primero.
@@ -2455,7 +2546,7 @@ function gRenderCompras(cont, busqConc, busqProv) {
   var esc = function(s) { return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;'); };
   var tot = { sub: 0, iva: 0, perc: 0, total: 0, items: 0 };
   var html = '<div class="g-tabla-wrap"><table class="g-tabla"><thead><tr><th style="width:28px"></th><th>Fecha</th><th>Proveedor</th><th class="no-movil">Comprobante</th>' +
-    '<th class="no-movil" style="text-align:right">Ítems</th><th class="no-movil" style="text-align:right">Subtotal</th><th class="no-movil" style="text-align:right">IVA</th><th class="no-movil" style="text-align:right">Percepciones</th>' +
+    '<th class="no-movil" style="text-align:right">Ítems</th><th class="no-movil" style="text-align:right">Subtotal</th><th class="no-movil" style="text-align:right">IVA</th><th class="no-movil" style="text-align:right" title="Percepciones (IVA, IIBB, Ganancias, Municipalidad) e Impuestos Internos">Percep. e imp. int.</th>' +
     '<th style="text-align:right">Total</th><th style="width:96px"></th></tr></thead><tbody>';
   grupos.forEach(function(g, i) {
     tot.sub += g.subtotal; tot.iva += g.iva; tot.perc += g.percepciones; tot.total += g.total; tot.items += g.items.length;
@@ -2540,7 +2631,7 @@ function gCargarComprobanteEnForm(g) {
   var m = String(g.fecha).match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})/);
   document.getElementById('g-fecha').value = m ? m[3] + '-' + ('0' + m[2]).slice(-2) + '-' + ('0' + m[1]).slice(-2) : '';
   gSelectAsegurar(document.getElementById('g-proveedor'), g.proveedor, g.proveedor || 'Sin proveedor');
-  document.getElementById('g-comprobante').value = g.comprobante || '';
+  gComprobanteSetear(g.comprobante || '');
   gSelectAsegurar(document.getElementById('g-tipo-comp'), g.tipoComprobante || '', g.tipoComprobante || 'Sin especificar');
   var ivaPct = parseFloat(g.items[0]['IVA%']) || 0;
   gSelectAsegurar(document.getElementById('g-iva'), String(ivaPct), String(ivaPct).replace('.', ',') + '%');
@@ -2574,6 +2665,8 @@ function gCargarComprobanteEnForm(g) {
   document.getElementById('g-perc-iva').value = suma('PercepcionIVA') || '';
   document.getElementById('g-perc-iibb').value = suma('PercepcionIIBB') || '';
   document.getElementById('g-perc-gan').value = suma('PercepcionGanancias') || '';
+  document.getElementById('g-perc-muni').value = suma('PercepcionMunicipal') || '';
+  document.getElementById('g-imp-int').value = suma('ImpuestosInternos') || '';
   gCalcTotal();
   var refCC = g.items.map(function(r) { return String(r.CtaCte || ''); }).filter(Boolean)[0];
   document.getElementById('g-aplazo').checked = !!refCC;
@@ -3115,7 +3208,7 @@ function insCargar() {
     _insCache = data || [];
     // Sincronizar G_INSUMOS global
     G_INSUMOS = _insCache.map(function(i){ return i.nombre; });
-    gInsumos  = G_INSUMOS.slice();
+    gInsumos  = G_INSUMOS.slice(); gRefrescarItemsInsumos();
     gLlenarInsumos();
     insRender(_insCache);
   }).catch(function(e) {
@@ -3194,7 +3287,7 @@ function insEliminar(nombre) {
     if (r.ok) {
       toast('Insumo eliminado ✓');
       G_INSUMOS = G_INSUMOS.filter(function(i){ return i !== nombre; });
-      gInsumos  = G_INSUMOS.slice();
+      gInsumos  = G_INSUMOS.slice(); gRefrescarItemsInsumos();
       gLlenarInsumos();
       _insCache = null;
       insCargar();
@@ -3223,7 +3316,7 @@ function pbCargar() {
   if (!G_INSUMOS.length) {
     apiGet('insumos').then(function(data) {
       G_INSUMOS = (data || []).map(function(i){ return i.nombre; });
-      gInsumos  = G_INSUMOS.slice();
+      gInsumos  = G_INSUMOS.slice(); gRefrescarItemsInsumos();
       selIns.innerHTML = '<option value="">— Seleccioná —</option>';
       G_INSUMOS.forEach(function(ins){ selIns.appendChild(new Option(ins, ins)); });
     });

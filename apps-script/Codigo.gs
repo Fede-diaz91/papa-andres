@@ -431,13 +431,13 @@ function verificarComprobante(comprobante, proveedor, excluir, tipo) {
   var colProv = headers.indexOf('Proveedor');
   if (colComp < 0) colComp = 13;
   if (colProv < 0) colProv = 1;
-  var compNorm = String(comprobante).trim().toUpperCase();
+  var compNorm = _cmpNormNro(comprobante);
   var provNorm = String(proveedor||'').trim().toUpperCase();
   var tipoNorm = _cmpNorm(tipo);
   var colTipo = headers.indexOf('TipoComprobante');
   for (var i = 1; i < data.length; i++) {
     if (excluir && excluir[i + 1]) continue;
-    var existComp = String(data[i][colComp]||'').trim().toUpperCase();
+    var existComp = _cmpNormNro(data[i][colComp]);
     var existProv = String(data[i][colProv]||'').trim().toUpperCase();
     // Una factura y una nota de crédito pueden tener el mismo número: solo es duplicado si el tipo coincide
     // (las compras viejas sin tipo cargado se siguen controlando solo por número).
@@ -486,6 +486,7 @@ function registrarCompraFactura(data) {
     var primera = sheet.getLastRow() + 1;
     sheet.getRange(primera, 1, rows.length, rows[0].length).setValues(rows);
     _cmpMarcarTipo(sheet, primera, rows.length, data.tipoComprobante);
+    _cmpMarcarExtras(sheet, primera, data, items);
     if (data.aPlazo) _ccMarcarCompra(sheet, primera, rows.length, _ccCompraAPlazo(data, rows));
     return { ok: true, count: rows.length };
   });
@@ -566,6 +567,14 @@ var TIPOS_COMPROBANTE = [
   'TIQUE NOTA DE DÉBITO A', 'TIQUE NOTA DE DÉBITO B',
   'TIQUE NOTA DE CRÉDITO A', 'TIQUE NOTA DE CRÉDITO B'
 ];
+// Número de comprobante comparable: "0001-00001234" y "00001-00001234" son el mismo (punto de venta + número).
+function _cmpNormNro(v) {
+  var t = String(v == null ? '' : v).trim().toUpperCase();
+  var m = t.match(/^\D*(\d+)\D+(\d+)\D*$/);
+  if (m) return parseInt(m[1], 10) + '-' + parseInt(m[2], 10);
+  if (/^\d+$/.test(t)) return String(parseInt(t, 10));
+  return t;
+}
 function _cmpEsNotaCredito(tipo) { return _cmpNorm(tipo).indexOf('NOTA DE CRÉDITO') >= 0; }
 function _cmpValidarTipo(data) {
   var t = _cmpNorm(data.tipoComprobante);
@@ -588,15 +597,35 @@ function _cmpFilas(data, items) {
       data.comprobante || '', it.notas || data.notas || ''];
   });
 }
-function _cmpColTipo(sheet) {
+// Busca una columna de Compras por encabezado; si no existe la crea en la posición preferida
+// (o en la primera libre a la derecha si esa ya tiene otra cosa).
+function _cmpColPorNombre(sheet, nombre, preferida) {
   var ultCol = sheet.getLastColumn();
   var heads = sheet.getRange(1, 1, 1, Math.max(ultCol, 1)).getValues()[0].map(function(h){ return String(h || '').trim(); });
-  var i = heads.indexOf('TipoComprobante');
+  var i = heads.indexOf(nombre);
   if (i >= 0) return i + 1;
-  var col = CMP_COL_TIPO;
-  if (col <= ultCol && heads[col - 1]) col = ultCol + 1; // la R ya tiene otra cosa: usar la primera libre a la derecha
-  sheet.getRange(1, col).setValue('TipoComprobante');
+  var col = preferida;
+  if (col <= ultCol && heads[col - 1]) col = ultCol + 1;
+  sheet.getRange(1, col).setValue(nombre);
   return col;
+}
+function _cmpColTipo(sheet) { return _cmpColPorNombre(sheet, 'TipoComprobante', CMP_COL_TIPO); }
+
+// Percepción municipal e impuestos internos: columnas "PercepcionMunicipal" (S) e "ImpuestosInternos" (T).
+// Ya están incluidos en MontoTotal; en las notas de crédito van en negativo como el resto de los importes.
+var CMP_COL_PERC_MUNI = 19, CMP_COL_IMP_INT = 20;
+function _cmpMarcarExtras(sheet, primeraFila, data, items) {
+  var sg = _cmpEsNotaCredito(data.tipoComprobante) ? -1 : 1;
+  var imp = function(v) { return (sg * Math.abs(parseFloat(v) || 0)) || 0; };
+  var hayAlgo = items.some(function(it) { return (parseFloat(it.percepcionMunicipal) || 0) || (parseFloat(it.impuestosInternos) || 0); });
+  var ultCol = sheet.getLastColumn();
+  var heads = sheet.getRange(1, 1, 1, Math.max(ultCol, 1)).getValues()[0].map(function(h){ return String(h || '').trim(); });
+  // Si el comprobante no tiene estos importes y las columnas todavía no existen, no hace falta crearlas.
+  if (!hayAlgo && heads.indexOf('PercepcionMunicipal') < 0 && heads.indexOf('ImpuestosInternos') < 0) return;
+  var cM = _cmpColPorNombre(sheet, 'PercepcionMunicipal', CMP_COL_PERC_MUNI);
+  var cI = _cmpColPorNombre(sheet, 'ImpuestosInternos', CMP_COL_IMP_INT);
+  sheet.getRange(primeraFila, cM, items.length, 1).setValues(items.map(function(it) { return [imp(it.percepcionMunicipal)]; }));
+  sheet.getRange(primeraFila, cI, items.length, 1).setValues(items.map(function(it) { return [imp(it.impuestosInternos)]; }));
 }
 function _cmpMarcarTipo(sheet, primeraFila, n, tipo) {
   var col = _cmpColTipo(sheet);
@@ -630,6 +659,7 @@ function editarCompraFactura(data) {
     var primera = sheet.getLastRow() + 1;
     sheet.getRange(primera, 1, rows.length, rows[0].length).setValues(rows);
     _cmpMarcarTipo(sheet, primera, rows.length, data.tipoComprobante);
+    _cmpMarcarExtras(sheet, primera, data, items);
     if (data.aPlazo) _ccMarcarCompra(sheet, primera, rows.length, _ccCompraAPlazo(data, rows));
     _cmpBorrarFilas(sheet, val.filas);
     refsViejas.forEach(function(r) { _ccBorrarPorOrigen('COMPRA:' + r); });
