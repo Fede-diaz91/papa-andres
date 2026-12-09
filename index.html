@@ -771,7 +771,7 @@ body{font-family:'Poppins',sans-serif;background:#f5f0e8;color:#1a1a1a;min-heigh
           <div class="form-grid-2" style="margin-bottom:12px">
             <div style="grid-column:1/-1"><label class="form-label">Nombre *</label><input type="text" id="np-nombre" class="form-input" placeholder="Ej: PIZZA CUATRO ESTACIONES" style="text-transform:uppercase"></div>
             <div><label class="form-label">Rubro *</label>
-              <select id="np-rubro" class="form-input">
+              <select id="np-rubro" class="form-input" onchange="prodRubroChange(this)">
                 <option value="Pizzas">Pizzas</option>
                 <option value="Pizzas individuales">Pizzas individuales</option>
                 <option value="Pizzas super">Pizzas super</option>
@@ -954,7 +954,7 @@ body{font-family:'Poppins',sans-serif;background:#f5f0e8;color:#1a1a1a;min-heigh
     <div class="card" id="ep-bloque-prod" style="margin-bottom:14px;padding:14px 18px">
       <div class="card-title">Datos generales</div>
       <div class="form-grid-2" style="margin-bottom:10px">
-        <div><label class="form-label">Rubro</label><select id="ep-rubro" class="form-input"><option value="Pizzas">Pizzas</option><option value="Pizzas individuales">Pizzas individuales</option><option value="Pizzas super">Pizzas super</option><option value="Calzones">Calzones</option><option value="Empanadas">Empanadas</option><option value="Sanguches">Sanguches</option><option value="Bebidas">Bebidas</option><option value="Otros">Otros</option></select></div>
+        <div><label class="form-label">Rubro</label><select id="ep-rubro" class="form-input" onchange="prodRubroChange(this)"><option value="Pizzas">Pizzas</option><option value="Pizzas individuales">Pizzas individuales</option><option value="Pizzas super">Pizzas super</option><option value="Calzones">Calzones</option><option value="Empanadas">Empanadas</option><option value="Sanguches">Sanguches</option><option value="Bebidas">Bebidas</option><option value="Otros">Otros</option></select></div>
         <div><label class="form-label">En carta</label><select id="ep-carta" class="form-input"><option value="SI">Sí</option><option value="NO">No</option></select></div>
         <div><label class="form-label">Costo objetivo (% del precio)</label><input type="number" id="ep-foodcost" class="form-input" min="1" max="100"></div>
       </div>
@@ -2885,6 +2885,40 @@ var _prodEditando = null;
 var _modoEdicion = 'producto'; // 'producto' | 'subreceta'
 
 var RUBROS_PROD = ['Pizzas','Pizzas individuales','Pizzas super','Calzones','Empanadas','Sanguches','Bebidas','Otros'];
+var _prodRubrosNuevos = []; // rubros creados en esta sesión que todavía no tienen productos guardados
+
+// Rubros disponibles: los fijos + los que ya usan los productos + los recién creados ("Otros" siempre al final)
+function prodRubrosDisponibles() {
+  var lista = RUBROS_PROD.filter(function(r){ return r !== 'Otros'; });
+  var agregar = function(r) {
+    r = String(r || '').trim();
+    if (r && r !== 'Otros' && !lista.some(function(x){ return x.toLowerCase() === r.toLowerCase(); })) lista.push(r);
+  };
+  (_prodCache || []).forEach(function(p){ agregar(p.rubro); });
+  _prodRubrosNuevos.forEach(agregar);
+  return lista.concat(['Otros']);
+}
+function prodLlenarRubros(selId, valor) {
+  var sel = document.getElementById(selId); if (!sel) return;
+  var actual = valor !== undefined ? valor : sel.value;
+  var lista = prodRubrosDisponibles();
+  if (actual && actual !== '__nuevo__' && lista.indexOf(actual) < 0) lista.splice(lista.length - 1, 0, actual);
+  sel.innerHTML = lista.map(function(r){ return '<option value="' + ccEsc(r) + '">' + ccEsc(r) + '</option>'; }).join('') +
+    '<option value="__nuevo__">+ Agregar rubro…</option>';
+  sel.value = actual && lista.indexOf(actual) >= 0 ? actual : lista[0];
+  sel.dataset.previo = sel.value;
+}
+function prodRubroChange(sel) {
+  if (sel.value !== '__nuevo__') { sel.dataset.previo = sel.value; return; }
+  var nombre = (prompt('Nombre del nuevo rubro (ej: Postres, Promociones):') || '').trim().replace(/\s+/g, ' ');
+  if (!nombre) { sel.value = sel.dataset.previo || 'Otros'; return; }
+  nombre = nombre.charAt(0).toUpperCase() + nombre.slice(1);
+  var existente = prodRubrosDisponibles().filter(function(r){ return r.toLowerCase() === nombre.toLowerCase(); })[0];
+  if (existente) { nombre = existente; toast('El rubro "' + existente + '" ya existe: quedó seleccionado'); }
+  else _prodRubrosNuevos.push(nombre);
+  ['np-rubro', 'ep-rubro'].forEach(function(id){ prodLlenarRubros(id, id === sel.id ? nombre : undefined); });
+  if (!existente) toast('Rubro "' + nombre + '" agregado: se guarda al guardar el producto');
+}
 
 function prodInicializar() {
   if (!_prodCache) prodCargar();
@@ -2911,6 +2945,7 @@ function prodCargar() {
     var sel = document.getElementById('prod-filtro-rubro');
     sel.innerHTML = '<option value="">Todos los rubros</option>';
     rubros.forEach(function(r){ sel.appendChild(new Option(r, r)); });
+    prodLlenarRubros('np-rubro'); prodLlenarRubros('ep-rubro');
     prodRenderListado(_prodCache);
   }).catch(function(e){ document.getElementById('prod-lista').innerHTML='<div class="loading">Error: '+e.message+'</div>'; });
 }
@@ -3001,7 +3036,7 @@ function prodAbrirEditar(nombre) {
   document.getElementById('ep-bloque-sub').style.display = 'none';
   document.getElementById('ep-bloque-prod').style.display = '';
   document.getElementById('modal-prod-titulo').textContent = '✏ Editar: '+nombre;
-  document.getElementById('ep-rubro').value = p.rubro || 'Otros';
+  prodLlenarRubros('ep-rubro', p.rubro || 'Otros');
   document.getElementById('ep-carta').value = p.enCarta ? 'SI' : 'NO';
   document.getElementById('ep-foodcost').value = p.foodCostTarget || 30;
   prodRenderReceta(p);
