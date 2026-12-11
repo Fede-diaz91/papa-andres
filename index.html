@@ -484,7 +484,7 @@ body{font-family:'Poppins',sans-serif;background:#f5f0e8;color:#1a1a1a;min-heigh
               <div><label class="form-label">Percepción IIBB $</label><input type="number" id="g-perc-iibb" class="form-input" min="0" step="0.01" placeholder="0,00" oninput="gCalcTotal()"></div>
               <div><label class="form-label">Percepción Ganancias $</label><input type="number" id="g-perc-gan" class="form-input" min="0" step="0.01" placeholder="0,00" oninput="gCalcTotal()"></div>
               <div><label class="form-label">Percepción Municipalidad $</label><input type="number" id="g-perc-muni" class="form-input" min="0" step="0.01" placeholder="0,00" oninput="gCalcTotal()"></div>
-              <div><label class="form-label" title="Se suma al costo del insumo (repartido entre los ítems según su subtotal)">Impuestos Internos $ <span style="font-size:10px;color:#8a7a5a;font-weight:400">(suma al costo)</span></label><input type="number" id="g-imp-int" class="form-input" min="0" step="0.01" placeholder="0,00" oninput="gCalcTotal()"></div>
+              <div><label class="form-label" title="Suma de los impuestos internos cargados en cada ítem. Cada ítem suma los suyos a su propio costo.">Impuestos Internos $ <span style="font-size:10px;color:#8a7a5a;font-weight:400">(se cargan por ítem)</span></label><input type="number" id="g-imp-int" class="form-input" min="0" step="0.01" placeholder="0,00" readonly style="background:#f5f0e8" title="Se completa solo con la suma de los ítems"></div>
               <div><label class="form-label" style="color:var(--verde);font-weight:600">Total a pagar $</label><input type="number" id="g-total-pagar" class="form-input" readonly placeholder="0,00" style="font-weight:600;background:#f2f7e8;border-color:var(--oliva)"></div>
             </div>
           </div>
@@ -2276,6 +2276,12 @@ function gAgregarItemCompra(){
     '<div><label class="form-label" style="font-size:10px" id="ic-pu-lbl-'+id+'">Precio unit. s/IVA</label><input type="number" class="form-input" id="ic-pu-'+id+'" min="0" step="0.01" placeholder="0,00" oninput="gCalcItemCompra('+id+')"></div>' +
     '<div class="ic-sub" id="ic-sub-'+id+'">$ 0</div>' +
     '<button type="button" onclick="gQuitarItemCompra('+id+')" style="background:#fff0f0;border:none;border-radius:6px;color:var(--rojo);cursor:pointer;width:32px;height:32px;font-size:14px;align-self:flex-end">✕</button>' +
+    // Impuestos internos de esta línea, tal como figuran en el comprobante (se suman al costo de este insumo solamente)
+    '<div style="grid-column:1/-1;display:flex;gap:8px;align-items:center;flex-wrap:wrap;font-size:11px;color:#8a7a5a">' +
+      '<span>Imp. internos de este ítem $</span>' +
+      '<input type="number" class="form-input" id="ic-ii-'+id+'" min="0" step="0.01" placeholder="0,00" style="width:120px;padding:4px 8px" oninput="gCalcMontos()">' +
+      '<span id="ic-ii-res-'+id+'" style="color:var(--verde);font-weight:600"></span>' +
+    '</div>' +
     // Contenido del paquete: solo visible con UM = PAQUETE
     '<div id="ic-paq-'+id+'" style="display:none;grid-column:1/-1;background:#fff8e6;border:1px dashed #f4a21d;border-radius:8px;padding:8px 10px;font-size:12px;color:#6b5a3a">' +
       '<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">' +
@@ -2334,6 +2340,19 @@ function gCalcItemCompra(id){
   }
   gCalcMontos();
 }
+// Costo unitario de la línea con sus impuestos internos (el que va a tomar la receta).
+function gCalcItemInternos(id){
+  var res = document.getElementById('ic-ii-res-'+id); if (!res) return;
+  var ii   = parseFloat(document.getElementById('ic-ii-'+id).value)||0;
+  var cant = parseFloat(document.getElementById('ic-cant-'+id).value)||0;
+  var pu   = parseFloat(document.getElementById('ic-pu-'+id).value)||0;
+  var esPaq = document.getElementById('ic-um-sel-'+id).value === 'PAQUETE';
+  var cont = esPaq ? (parseFloat(document.getElementById('ic-paq-cant-'+id).value)||0) : 1;
+  var unidades = cant * cont;
+  res.textContent = (ii > 0 && unidades > 0 && pu > 0)
+    ? '→ costo $ ' + ((cant * pu + ii) / unidades).toLocaleString('es-AR',{minimumFractionDigits:2,maximumFractionDigits:2}) + ' por ' + (esPaq ? document.getElementById('ic-paq-um-'+id).value.toLowerCase() : 'unidad') + ' con internos'
+    : '';
+}
 function gQuitarItemCompra(id){
   var row = document.getElementById('ic-row-'+id);
   if (row) row.remove();
@@ -2354,7 +2373,8 @@ function gGetItemsCompra(){
     var pu     = parseFloat(document.getElementById('ic-pu-'+i).value)||0;
     if (!insumo || cant <= 0 || pu <= 0) continue;
     var notas = row.dataset.notas || '';
-    var item = {insumo:insumo, unidad:unidad, cantidad:cant, precioUnit:pu, subtotal:cant*pu, notas:notas};
+    var impInt = parseFloat((document.getElementById('ic-ii-'+i)||{}).value)||0;
+    var item = {insumo:insumo, unidad:unidad, cantidad:cant, precioUnit:pu, subtotal:cant*pu, impInt:impInt, notas:notas};
     if (unidad === 'PAQUETE') {
       // Paquete: se graba en la unidad del contenido (ej. 2 paquetes x 12 u a $1.200 → 24 UNIDAD a $100)
       var contenido = parseFloat(document.getElementById('ic-paq-cant-'+i).value)||0;
@@ -2373,13 +2393,16 @@ function gGetItemsCompra(){
 function gCalcMontos(){
   // Calcular subtotal sumando todos los ítems
   var items = [];
-  var subTotal = 0;
+  var subTotal = 0, impIntTotal = 0;
   for (var i=1; i<=_gCompraItems; i++){
     var row = document.getElementById('ic-row-'+i); if(!row) continue;
     var cant = parseFloat(document.getElementById('ic-cant-'+i).value)||0;
     var pu   = parseFloat(document.getElementById('ic-pu-'+i).value)||0;
     subTotal += cant * pu;
+    impIntTotal += parseFloat((document.getElementById('ic-ii-'+i)||{}).value)||0;
+    gCalcItemInternos(i);
   }
+  document.getElementById('g-imp-int').value = impIntTotal > 0 ? impIntTotal.toFixed(2) : '';
   var totEl = document.getElementById('ic-total-val');
   if (totEl) totEl.textContent = '$ ' + subTotal.toLocaleString('es-AR',{minimumFractionDigits:2,maximumFractionDigits:2});
   var ivaPct = parseFloat(document.getElementById('g-iva').value)||0;
@@ -2421,18 +2444,21 @@ function gGuardar(){var fecha=document.getElementById('g-fecha').value,notas=doc
   var impInt=parseFloat(document.getElementById('g-imp-int').value)||0;
   var totalPagar=parseFloat(document.getElementById('g-total-pagar').value)||0;
   // IVA y percepciones se reparten entre los ítems en proporción a su subtotal.
+  // Los impuestos internos NO se prorratean: cada línea lleva los suyos, tal como figuran en el comprobante
+  // (las tasas cambian según el producto y hay ítems que no tienen).
   // La factura se graba completa en una sola operación (el control de comprobante duplicado se hace una vez).
+  var totalSinInternos = totalPagar - impInt;
   var lineas=items.map(function(it,idx){
     var proporcion = subtotalTotal > 0 ? it.subtotal / subtotalTotal : (idx===0?1:0);
     return {
       insumo:it.insumo, unidad:it.unidad, cantidad:it.cantidad, precioUnit:it.precioUnit, subtotal:it.subtotal,
       ivaMonto:Math.round(ivaMontoTotal*proporcion*100)/100,
-      montoTotal:Math.round(totalPagar*proporcion*100)/100,
+      montoTotal:Math.round((totalSinInternos*proporcion + (it.impInt||0))*100)/100,
       percepcionIVA:Math.round(percIVA*proporcion*100)/100,
       percepcionIIBB:Math.round(percIIBB*proporcion*100)/100,
       percepcionGanancias:Math.round(percGan*proporcion*100)/100,
       percepcionMunicipal:Math.round(percMuni*proporcion*100)/100,
-      impuestosInternos:Math.round(impInt*proporcion*100)/100,
+      impuestosInternos:Math.round((it.impInt||0)*100)/100,
       notas:it.notas||''
     };
   });
@@ -2672,6 +2698,8 @@ function gCargarComprobanteEnForm(g) {
     // Las notas de crédito están grabadas en negativo: en el formulario se muestran en positivo.
     document.getElementById('ic-cant-' + id).value = Math.abs(parseFloat(r.Cantidad) || 0);
     document.getElementById('ic-pu-' + id).value = Math.abs(parseFloat(r.PrecioUnit) || 0);
+    var iiLinea = Math.abs(parseFloat(r.ImpuestosInternos) || 0);
+    document.getElementById('ic-ii-' + id).value = iiLinea ? iiLinea : '';
     var fila = document.getElementById('ic-row-' + id);
     if (!notaComun && r.Notas) { fila.dataset.notas = String(r.Notas); fila.title = 'Nota de la línea: ' + r.Notas; }
     gCalcItemCompra(id);
@@ -2687,8 +2715,7 @@ function gCargarComprobanteEnForm(g) {
   document.getElementById('g-perc-iibb').value = suma('PercepcionIIBB') || '';
   document.getElementById('g-perc-gan').value = suma('PercepcionGanancias') || '';
   document.getElementById('g-perc-muni').value = suma('PercepcionMunicipal') || '';
-  document.getElementById('g-imp-int').value = suma('ImpuestosInternos') || '';
-  gCalcTotal();
+  gCalcMontos();
   var refCC = g.items.map(function(r) { return String(r.CtaCte || ''); }).filter(Boolean)[0];
   document.getElementById('g-aplazo').checked = !!refCC;
   document.getElementById('g-vencimiento').value = refCC ? ccIsoDesdeTxt(g.items[0].Vencimiento) : '';

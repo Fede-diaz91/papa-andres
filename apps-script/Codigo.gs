@@ -102,6 +102,7 @@ function doPost(e) {
     else if (action === 'registrarProducto')       result = registrarProducto(data);
     else if (action === 'editarProducto')          result = editarProducto(data);
     else if (action === 'eliminarProducto')        result = eliminarProducto(data.nombre);
+    else if (action === 'renombrarProducto')       result = renombrarProducto(data);
     else if (action === 'agregarIngrediente')      result = agregarIngrediente(data);
     else if (action === 'eliminarIngrediente')     result = eliminarIngrediente(data);
     else if (action === 'actualizarIngrediente')   result = actualizarIngrediente(data);
@@ -1447,6 +1448,33 @@ function editarProducto(data) {
     }
   }
   return { ok: false, msg: 'Producto no encontrado' };
+}
+
+// Cambia el nombre de un producto en Productos, Recetas y PreciosVenta (la venta histórica importada no se toca).
+function renombrarProducto(data) {
+  var ss = getSpreadsheet();
+  var de = String(data.de || '').trim().toUpperCase(), a = String(data.a || '').trim().toUpperCase();
+  if (!de || !a) return { ok: false, msg: 'Faltan los nombres' };
+  if (de === a) return { ok: true, sinCambios: true };
+  var sheetP = ss.getSheetByName('Productos');
+  var rowsP = sheetP.getDataRange().getValues();
+  var filaDe = -1;
+  for (var i = 1; i < rowsP.length; i++) {
+    var n = String(rowsP[i][0]).trim().toUpperCase();
+    if (n === a) return { ok: false, msg: 'Ya existe un producto llamado ' + a };
+    if (n === de) filaDe = i + 1;
+  }
+  if (filaDe < 0) return { ok: false, msg: 'Producto no encontrado: ' + de };
+  sheetP.getRange(filaDe, 1).setValue(a);
+  ['Recetas', 'PreciosVenta'].forEach(function(hoja) {
+    var sh = ss.getSheetByName(hoja);
+    if (!sh || sh.getLastRow() <= 1) return;
+    var rng = sh.getRange(2, 1, sh.getLastRow() - 1, 1);
+    var vals = rng.getValues(), cambio = false;
+    vals.forEach(function(r) { if (String(r[0]).trim().toUpperCase() === de) { r[0] = a; cambio = true; } });
+    if (cambio) rng.setValues(vals);
+  });
+  return { ok: true };
 }
 
 // Columna de una hoja por su encabezado; si no existe, la agrega al final (ej. 'Tipo' en Productos).
