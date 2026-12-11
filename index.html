@@ -769,9 +769,9 @@ body{font-family:'Poppins',sans-serif;background:#f5f0e8;color:#1a1a1a;min-heigh
         <div class="card" style="max-width:600px">
           <div class="card-title">Nuevo producto</div>
           <div class="form-grid-2" style="margin-bottom:12px">
-            <div style="grid-column:1/-1"><label class="form-label">Nombre *</label><input type="text" id="np-nombre" class="form-input" placeholder="Ej: PIZZA CUATRO ESTACIONES" style="text-transform:uppercase"></div>
+            <div style="grid-column:1/-1"><label class="form-label">Nombre *</label><input type="text" id="np-nombre" class="form-input" placeholder="Ej: PIZZA CUATRO ESTACIONES" style="text-transform:uppercase" oninput="if(document.getElementById('np-tipo').value==='REVENTA')prodNuevoTipoChange()"></div>
             <div><label class="form-label">Rubro *</label>
-              <select id="np-rubro" class="form-input" onchange="prodRubroChange(this)">
+              <select id="np-rubro" class="form-input" onchange="prodRubroChange(this);prodNuevoSugerirTipo()">
                 <option value="Pizzas">Pizzas</option>
                 <option value="Pizzas individuales">Pizzas individuales</option>
                 <option value="Pizzas super">Pizzas super</option>
@@ -784,6 +784,17 @@ body{font-family:'Poppins',sans-serif;background:#f5f0e8;color:#1a1a1a;min-heigh
             <div><label class="form-label">En carta</label>
               <select id="np-carta" class="form-input"><option value="SI">Sí</option><option value="NO">No</option></select></div>
             <div><label class="form-label">Costo objetivo (% del precio)</label><input type="number" id="np-foodcost" class="form-input" value="30" min="1" max="100"></div>
+            <div><label class="form-label">Tipo de producto</label>
+              <select id="np-tipo" class="form-input" onchange="prodNuevoTipoChange()">
+                <option value="ELABORADO">🍕 Elaborado (con receta)</option>
+                <option value="REVENTA">🥤 Reventa (se compra y se vende igual)</option>
+              </select></div>
+            <div id="np-reventa" style="display:none;grid-column:1/-1;background:#f2f7e8;border:1px solid #c8dfa0;border-radius:10px;padding:12px 14px">
+              <label class="form-label">Insumo vinculado</label>
+              <select id="np-insumo" class="form-input"></select>
+              <div style="font-size:11px;color:#8a7a5a;margin-top:6px;line-height:1.5">El costo del producto es el precio unitario de la <strong>última compra</strong> de este insumo (con impuestos internos). Si todavía no tiene compras, usa el precio de referencia.
+                Si elegís <em>crear insumo nuevo</em>, se crea con el mismo nombre del producto y ya aparece en Compras.</div>
+            </div>
           </div>
           <button class="btn btn-primary" onclick="prodGuardarNuevo()">Guardar producto</button>
         </div>
@@ -957,15 +968,24 @@ body{font-family:'Poppins',sans-serif;background:#f5f0e8;color:#1a1a1a;min-heigh
         <div><label class="form-label">Rubro</label><select id="ep-rubro" class="form-input" onchange="prodRubroChange(this)"><option value="Pizzas">Pizzas</option><option value="Pizzas individuales">Pizzas individuales</option><option value="Pizzas super">Pizzas super</option><option value="Calzones">Calzones</option><option value="Empanadas">Empanadas</option><option value="Sanguches">Sanguches</option><option value="Bebidas">Bebidas</option><option value="Otros">Otros</option></select></div>
         <div><label class="form-label">En carta</label><select id="ep-carta" class="form-input"><option value="SI">Sí</option><option value="NO">No</option></select></div>
         <div><label class="form-label">Costo objetivo (% del precio)</label><input type="number" id="ep-foodcost" class="form-input" min="1" max="100"></div>
+        <div><label class="form-label">Tipo de producto</label>
+          <select id="ep-tipo" class="form-input" onchange="prodEditarTipoChange()">
+            <option value="ELABORADO">🍕 Elaborado (con receta)</option>
+            <option value="REVENTA">🥤 Reventa (se compra y se vende igual)</option>
+          </select></div>
+        <div id="ep-reventa" style="display:none;grid-column:1/-1">
+          <label class="form-label">Insumo vinculado</label>
+          <select id="ep-insumo" class="form-input"></select>
+        </div>
       </div>
       <button class="btn btn-primary btn-sm" onclick="prodGuardarEdicion()">Guardar cambios</button>
     </div>
     <!-- Receta -->
     <div class="card" style="padding:14px 18px">
-      <div class="card-title">Receta</div>
+      <div class="card-title" id="ep-receta-titulo">Receta</div>
       <div id="ep-receta-lista"></div>
       <!-- Agregar ingrediente -->
-      <div style="background:#f2f7e8;border:1px solid #c8dfa0;border-radius:10px;padding:14px;margin-top:12px">
+      <div id="ep-agregar-ing" style="background:#f2f7e8;border:1px solid #c8dfa0;border-radius:10px;padding:14px;margin-top:12px">
         <div style="font-size:11px;font-weight:600;color:var(--oliva);text-transform:uppercase;letter-spacing:.6px;margin-bottom:10px">+ Agregar ingrediente</div>
         <div class="form-grid-2" style="margin-bottom:10px">
           <div><label class="form-label">Insumo / Subreceta *</label><select id="ni-insumo" class="form-input" onchange="prodOnElegirInsumo()"><option value="">— Seleccioná —</option></select></div>
@@ -2998,7 +3018,7 @@ function prodRenderListado(lista) {
         : '<span title="Sin precio de carta ni ventas importadas: valor histórico de la hoja Productos" style="font-size:9px;background:#f0e4cc;color:#8a7a5a;padding:1px 5px;border-radius:8px;margin-left:4px">manual</span>';
 
       html += '<tr>'+
-        '<td style="font-weight:500;color:var(--verde)">'+p.nombre+(p.enCarta?'':' <span style="font-size:10px;color:#8a7a5a">(fuera carta)</span>')+'</td>'+
+        '<td style="font-weight:500;color:var(--verde)">'+p.nombre+(p.tipo==='REVENTA'?' <span title="Reventa: costo = última compra de '+ccEsc(p.insumoVinculado||'')+'" style="font-size:9px;background:#dbeafe;color:#1e40af;padding:1px 5px;border-radius:8px">reventa</span>':'')+(p.enCarta?'':' <span style="font-size:10px;color:#8a7a5a">(fuera carta)</span>')+'</td>'+
         '<td class="num">'+fmt(p.costoCalculado)+'</td>'+
         '<td class="num">'+fmt(p.precioVenta)+fuenteTag+'</td>'+
         '<td class="num" style="color:'+(p.margen>0?'var(--oliva)':'var(--rojo)')+'">'+fmt(p.margen)+'</td>'+
@@ -3039,12 +3059,16 @@ function prodAbrirEditar(nombre) {
   prodLlenarRubros('ep-rubro', p.rubro || 'Otros');
   document.getElementById('ep-carta').value = p.enCarta ? 'SI' : 'NO';
   document.getElementById('ep-foodcost').value = p.foodCostTarget || 30;
+  document.getElementById('ep-tipo').value = p.tipo === 'REVENTA' ? 'REVENTA' : 'ELABORADO';
+  prodEditarTipoChange();
   prodRenderReceta(p);
   document.getElementById('modal-prod-overlay').style.display = 'block';
   document.getElementById('modal-prod').style.display = 'block';
 }
 
 function cerrarModalProd() {
+  document.getElementById('ep-agregar-ing').style.display = '';
+  document.getElementById('ep-receta-titulo').textContent = 'Receta';
   document.getElementById('modal-prod').style.display = 'none';
   document.getElementById('modal-prod-overlay').style.display = 'none';
   var eraSub = _modoEdicion === 'subreceta';
@@ -3057,6 +3081,10 @@ function prodRenderReceta(p) {
   var fmt = function(n){ return '$\u00a0'+Math.round(n||0).toLocaleString('es-AR'); };
   var fmtDec = function(n){ return '$\u00a0'+(n||0).toLocaleString('es-AR', {minimumFractionDigits:0, maximumFractionDigits:2}); };
   var ing = p.ingredientes || [];
+  var esReventa = _modoEdicion !== 'subreceta' && p.tipo === 'REVENTA';
+  document.getElementById('ep-agregar-ing').style.display = esReventa ? 'none' : '';
+  document.getElementById('ep-receta-titulo').textContent = esReventa ? 'Costo (producto de reventa)' : 'Receta';
+  if (esReventa) { document.getElementById('ep-receta-lista').innerHTML = prodHtmlCostoReventa(p); return; }
   if (!ing.length) { document.getElementById('ep-receta-lista').innerHTML='<div style="color:#8a7a5a;font-size:12px;padding:8px 0">Sin ingredientes cargados.</div>'; prodPoblarInsumos(); return; }
   var html = '<div class="g-tabla-wrap"><table class="g-tabla" style="font-size:11px"><thead><tr>'+
     '<th>Tipo</th><th>Insumo / Subreceta</th><th style="text-align:right">Cantidad</th><th>Unidad</th>'+
@@ -3153,8 +3181,26 @@ function prodGuardarEdicion() {
     enCarta: document.getElementById('ep-carta').value === 'SI',
     foodCostTarget: parseFloat(document.getElementById('ep-foodcost').value)||30
   };
+  var tipo = document.getElementById('ep-tipo').value;
+  var eraReventa = _prodEditando.tipo === 'REVENTA';
+  if (tipo === 'REVENTA') {
+    var insumo = document.getElementById('ep-insumo').value;
+    if (!insumo) return toast('Elegí el insumo vinculado', false);
+    if (insumo === '__nuevo__') insumo = _prodEditando.nombre;
+    var tieneReceta = (_prodEditando.ingredientes || []).length > 0;
+    var cambia = !eraReventa || insumo !== _prodEditando.insumoVinculado;
+    if (cambia && !eraReventa && tieneReceta &&
+        !confirm('Al pasarlo a reventa se reemplaza su receta actual por 1 unidad de "' + insumo + '". ¿Seguimos?')) return;
+    if (cambia) { data.tipo = 'REVENTA'; data.insumo = insumo; }
+  } else if (eraReventa) {
+    data.tipo = 'ELABORADO';
+  }
   apiPost('editarProducto', data).then(function(r) {
-    if (r.ok) { toast('Guardado ✓'); _prodCache=null; cerrarModalProd(); prodCargar(); }
+    if (r.ok) {
+      toast(r.insumoCreado ? 'Guardado ✓ — se creó el insumo "' + data.insumo + '"' : 'Guardado ✓');
+      if (r.insumoCreado) prodRecargarInsumosGlobal();
+      _prodCache=null; cerrarModalProd(); prodCargar();
+    }
     else toast('Error: '+(r.msg||''), false);
   });
 }
@@ -3204,21 +3250,97 @@ function prodEliminarIngrediente(rowIndex, insumo) {
 function prodGuardarNuevo() {
   var nombre = document.getElementById('np-nombre').value.trim().toUpperCase();
   if (!nombre) return toast('El nombre es obligatorio', false);
+  var tipo = document.getElementById('np-tipo').value;
+  var insumo = '';
+  if (tipo === 'REVENTA') {
+    insumo = document.getElementById('np-insumo').value;
+    if (!insumo) return toast('Elegí el insumo vinculado', false);
+    if (insumo === '__nuevo__') insumo = nombre;
+  }
   apiPost('registrarProducto', {
     nombre: nombre,
     rubro: document.getElementById('np-rubro').value,
     enCarta: document.getElementById('np-carta').value === 'SI',
-    foodCostTarget: parseFloat(document.getElementById('np-foodcost').value)||30
+    foodCostTarget: parseFloat(document.getElementById('np-foodcost').value)||30,
+    tipo: tipo, insumo: insumo
   }).then(function(r) {
     if (r.ok) {
-      toast('Producto creado ✓');
+      toast(r.insumoCreado ? 'Producto creado ✓ — también se creó el insumo "' + r.insumo + '"' : 'Producto creado ✓');
+      if (r.insumoCreado) prodRecargarInsumosGlobal();
       document.getElementById('np-nombre').value='';
+      document.getElementById('np-tipo').value='ELABORADO'; prodNuevoTipoChange();
       _prodCache=null;
       // Ir al listado
       document.querySelectorAll('#panel-productos .gtab')[0].click();
       prodCargar();
     } else toast('Error: '+(r.msg||''), false);
   });
+}
+
+// ── Productos de reventa (bebidas, etc.): costo = última compra del insumo vinculado ──
+function prodOpcionesInsumoReventa(selId, valor, nombreProducto, porDefectoNuevo) {
+  var sel = document.getElementById(selId); if (!sel) return;
+  var nombre = String(nombreProducto || '').trim().toUpperCase();
+  var yaExiste = nombre && G_INSUMOS.indexOf(nombre) >= 0;
+  var html = '<option value="">— Seleccioná —</option>';
+  if (!yaExiste) html += '<option value="__nuevo__">➕ Crear insumo nuevo' + (nombre ? ' "' + ccEsc(nombre) + '"' : ' con el nombre del producto') + '</option>';
+  html += '<optgroup label="— Insumos existentes —">' + G_INSUMOS.map(function(i){ return '<option value="' + ccEsc(i) + '">' + ccEsc(i) + '</option>'; }).join('') + '</optgroup>';
+  sel.innerHTML = html;
+  // Prioridad: el insumo ya elegido; si no, uno con el mismo nombre del producto; si no, crear nuevo (solo en el alta).
+  if (valor && G_INSUMOS.indexOf(valor) >= 0) sel.value = valor;
+  else if (yaExiste) sel.value = nombre;
+  else sel.value = porDefectoNuevo ? '__nuevo__' : '';
+}
+function prodNuevoTipoChange() {
+  var reventa = document.getElementById('np-tipo').value === 'REVENTA';
+  document.getElementById('np-reventa').style.display = reventa ? '' : 'none';
+  if (reventa) {
+    var poblar = function() { prodOpcionesInsumoReventa('np-insumo', document.getElementById('np-insumo').value, document.getElementById('np-nombre').value, true); };
+    if (G_INSUMOS.length) poblar(); else prodRecargarInsumosGlobal().then(poblar);
+  }
+}
+// Al elegir el rubro Bebidas se sugiere reventa (se puede cambiar).
+function prodNuevoSugerirTipo() {
+  var rubro = document.getElementById('np-rubro').value;
+  if (rubro === 'Bebidas') { document.getElementById('np-tipo').value = 'REVENTA'; prodNuevoTipoChange(); }
+}
+function prodEditarTipoChange() {
+  var reventa = document.getElementById('ep-tipo').value === 'REVENTA';
+  document.getElementById('ep-reventa').style.display = reventa ? '' : 'none';
+  if (reventa && _prodEditando) {
+    var p = _prodEditando;
+    var poblar = function() { prodOpcionesInsumoReventa('ep-insumo', p.insumoVinculado || '', p.nombre, false); };
+    if (G_INSUMOS.length) poblar(); else prodRecargarInsumosGlobal().then(poblar);
+  }
+}
+function prodHtmlCostoReventa(p) {
+  var fmtDec = function(n){ return '$\u00a0'+(n||0).toLocaleString('es-AR', {minimumFractionDigits:0, maximumFractionDigits:2}); };
+  var ing = (p.ingredientes || [])[0];
+  if (!ing) return '<div style="color:var(--rojo);font-size:12px;padding:8px 0">⚠ No tiene insumo vinculado: elegilo arriba y guardá.</div>';
+  var origen = ing.sinPrecio
+    ? '<span style="color:var(--rojo);font-weight:600">⚠ Sin compras ni precio de referencia</span> — cargá una compra o un precio en 💲 Precios de referencia'
+    : ing.fuentePrecio === 'PreciosBase'
+      ? 'Precio de referencia (todavía no hay compras de este insumo)'
+      : 'Última compra: ' + (ing.fechaPrecio || '—');
+  return '<div style="display:flex;gap:16px;flex-wrap:wrap;align-items:center;background:#fff;border:1px solid #e8d9b8;border-radius:10px;padding:12px 14px">' +
+      '<div style="flex:1;min-width:200px"><div style="font-size:10px;color:#8a7a5a;text-transform:uppercase;letter-spacing:.6px">Insumo vinculado</div>' +
+        '<div style="font-weight:600;color:var(--verde)">' + ccEsc(ing.insumo) + '</div>' +
+        '<div style="font-size:11px;color:#8a7a5a;margin-top:2px">' + origen + '</div></div>' +
+      '<div style="text-align:right"><div style="font-size:10px;color:#8a7a5a;text-transform:uppercase;letter-spacing:.6px">Costo unitario</div>' +
+        '<div style="font-size:18px;font-weight:700;color:var(--verde)">' + fmtDec(p.costoCalculado) + '</div></div>' +
+    '</div>' +
+    '<div style="font-size:11px;color:#8a7a5a;margin-top:8px;line-height:1.5">Se actualiza solo con cada compra. Las compras por bulto o paquete ya se graban al precio por unidad, con los impuestos internos incluidos.</div>';
+}
+// Vuelve a leer la lista de insumos (después de crear uno desde Productos) y actualiza los desplegables de Compras.
+function prodRecargarInsumosGlobal() {
+  return apiGet('insumos').then(function(data) {
+    G_INSUMOS = (data || []).map(function(i){ return i.nombre; });
+    gInsumos  = G_INSUMOS.slice();
+    _gInsumosMap = {};
+    (data||[]).forEach(function(i){ _gInsumosMap[i.nombre] = {unidad:i.unidad,categoria:i.categoria}; });
+    _insCache = null;
+    try { gLlenarInsumos(); gRefrescarItemsInsumos(); } catch(e) {}
+  }).catch(function(){});
 }
 
 function prodEliminarProducto(nombre) {

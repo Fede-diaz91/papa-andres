@@ -1287,11 +1287,13 @@ function _modeloCostos(fechaCorte) {
         var ref = preciosCompra[i.insumo];
         costoUnit  = ref ? ref.precioUnit : 0;
         costoLinea = Math.round(costoUnit * i.cantidad * 10) / 10;
+        var fechaPrecio = ref ? ref.fecha : '', fuentePrecio = ref ? ref.fuente : '';
       }
       return {
         insumo: i.insumo, cantidad: i.cantidad, unidad: i.unidad,
         esSubreceta: i.esSubreceta, _rowIndex: i._rowIndex,
         costoUnit: costoUnit, costoLinea: costoLinea,
+        fechaPrecio: fechaPrecio || '', fuentePrecio: fuentePrecio || '',
         sinPrecio: costoUnit === 0 && !i.esSubreceta
       };
     });
@@ -1327,6 +1329,7 @@ function getProductos(fechaCorte) {
   var colEnCarta  = headersP.indexOf('EnCarta');
   var colPrecioV  = headersP.indexOf('PrecioVenta');
   var colFoodCost = headersP.indexOf('FoodCostTarget');
+  var colTipo     = headersP.indexOf('Tipo');
 
   return dataP.slice(1).filter(function(r){ return r[colNombre]; }).map(function(row, idx) {
     var nombre   = String(row[colNombre] || '').trim().toUpperCase();
@@ -1334,6 +1337,10 @@ function getProductos(fechaCorte) {
     var enCarta  = String(row[colEnCarta]|| '').trim().toUpperCase() === 'SI';
     var precioVentaSheet  = parseFloat(row[colPrecioV]) || 0;
     var foodCostTarget    = parseFloat(row[colFoodCost]) || 30;
+    // Reventa: se compra y se vende igual (ej. bebidas). Su "receta" es 1 unidad del insumo vinculado.
+    var tipo = colTipo >= 0 && String(row[colTipo] || '').trim().toUpperCase() === 'REVENTA' ? 'REVENTA' : 'ELABORADO';
+    var lineasReceta = modelo.recetasPorProducto[nombre] || [];
+    var insumoVinculado = tipo === 'REVENTA' && lineasReceta.length ? lineasReceta[0].insumo : '';
 
     // Prioridad del precio: 1) precio de carta del canal principal (definido en la app),
     // 2) promedio del último mes importado (incluye envío), 3) valor histórico de la hoja Productos.
@@ -1356,6 +1363,7 @@ function getProductos(fechaCorte) {
     return {
       _rowIndex: idx + 2,
       nombre: nombre, rubro: rubro, enCarta: enCarta,
+      tipo: tipo, insumoVinculado: insumoVinculado,
       precioVenta: precioVenta, precioVentaSheet: precioVentaSheet,
       precioNeto: Math.round(precioNeto),
       ivaPct: Math.round(iva * 10000) / 100,            // IVA contenido en precioVenta
@@ -1387,31 +1395,100 @@ function getAnalisisMarginal() {
 function registrarProducto(data) {
   var sheet = getSpreadsheet().getSheetByName('Productos');
   if (!sheet) return { ok: false, msg: 'Hoja Productos no encontrada' };
+  var nombre = String(data.nombre || '').trim().toUpperCase();
+  if (!nombre) return { ok: false, msg: 'El nombre es obligatorio' };
   var rows = sheet.getDataRange().getValues();
   var existe = rows.slice(1).some(function(r) {
-    return String(r[0]).trim().toUpperCase() === String(data.nombre).trim().toUpperCase();
+    return String(r[0]).trim().toUpperCase() === nombre;
   });
   if (existe) return { ok: false, msg: 'El producto ya existe' };
+  var tipo = String(data.tipo || '').trim().toUpperCase() === 'REVENTA' ? 'REVENTA' : 'ELABORADO';
+  var insumo = tipo === 'REVENTA' ? String(data.insumo || nombre).trim().toUpperCase() : '';
+  if (tipo === 'REVENTA' && _esSubreceta(insumo)) return { ok: false, msg: 'Un producto de reventa se vincula a un insumo, no a una subreceta' };
+  var colTipo = _colPorEncabezado(sheet, 'Tipo');
   var hoy = new Date().toLocaleDateString('es-AR');
-  sheet.appendRow([String(data.nombre).trim().toUpperCase(), data.rubro||'Otros',
+  sheet.appendRow([nombre, data.rubro||'Otros',
     data.enCarta ? 'SI' : 'NO', parseFloat(data.precioVenta)||0, parseFloat(data.foodCostTarget)||30, hoy]);
-  return { ok: true };
+  sheet.getRange(sheet.getLastRow(), colTipo).setValue(tipo);
+  var insumoCreado = false;
+  if (tipo === 'REVENTA') {
+    insumoCreado = _asegurarInsumo(insumo, data.rubro === 'Bebidas' ? 'Bebidas' : 'Otros');
+    _fijarRecetaReventa(nombre, insumo);
+  }
+  return { ok: true, tipo: tipo, insumo: insumo, insumoCreado: insumoCreado };
 }
 
 function editarProducto(data) {
   var sheet = getSpreadsheet().getSheetByName('Productos');
   if (!sheet) return { ok: false };
+  var nombre = String(data.nombre || '').trim().toUpperCase();
   var rows = sheet.getDataRange().getValues();
   for (var i = 1; i < rows.length; i++) {
-    if (String(rows[i][0]).trim().toUpperCase() === String(data.nombre).trim().toUpperCase()) {
+    if (String(rows[i][0]).trim().toUpperCase() === nombre) {
       if (data.rubro          !== undefined) sheet.getRange(i+1, 2).setValue(data.rubro);
       if (data.enCarta        !== undefined) sheet.getRange(i+1, 3).setValue(data.enCarta ? 'SI' : 'NO');
       if (data.precioVenta    !== undefined) sheet.getRange(i+1, 4).setValue(parseFloat(data.precioVenta)||0);
       if (data.foodCostTarget !== undefined) sheet.getRange(i+1, 5).setValue(parseFloat(data.foodCostTarget)||30);
-      return { ok: true };
+      var insumoCreado = false;
+      if (data.tipo !== undefined) {
+        var tipo = String(data.tipo || '').trim().toUpperCase() === 'REVENTA' ? 'REVENTA' : 'ELABORADO';
+        if (tipo === 'REVENTA') {
+          var insumo = String(data.insumo || '').trim().toUpperCase();
+          if (!insumo) return { ok: false, msg: 'Elegí el insumo vinculado' };
+          if (_esSubreceta(insumo)) return { ok: false, msg: 'Un producto de reventa se vincula a un insumo, no a una subreceta' };
+          var rubro = data.rubro !== undefined ? data.rubro : rows[i][1];
+          insumoCreado = _asegurarInsumo(insumo, rubro === 'Bebidas' ? 'Bebidas' : 'Otros');
+          _fijarRecetaReventa(nombre, insumo);
+        }
+        // Al pasar de reventa a elaborado la línea del insumo queda como primer ingrediente, editable.
+        sheet.getRange(i+1, _colPorEncabezado(sheet, 'Tipo')).setValue(tipo);
+      }
+      return { ok: true, insumoCreado: insumoCreado };
     }
   }
   return { ok: false, msg: 'Producto no encontrado' };
+}
+
+// Columna de una hoja por su encabezado; si no existe, la agrega al final (ej. 'Tipo' en Productos).
+function _colPorEncabezado(sheet, encabezado) {
+  var lastCol = Math.max(sheet.getLastColumn(), 1);
+  var headers = sheet.getRange(1, 1, 1, lastCol).getValues()[0];
+  var idx = headers.indexOf(encabezado);
+  if (idx >= 0) return idx + 1;
+  sheet.getRange(1, lastCol + 1).setValue(encabezado);
+  return lastCol + 1;
+}
+
+function _esSubreceta(nombre) {
+  return !!getRendimientosSubrecetas()[String(nombre || '').trim().toUpperCase()];
+}
+
+// Crea el insumo si no existe (sin tocar unidad ni categoría de uno existente). Devuelve true si lo creó.
+function _asegurarInsumo(nombre, categoria) {
+  var sheet = getSpreadsheet().getSheetByName('Insumos');
+  if (!sheet) return false;
+  var nombreUp = String(nombre || '').trim().toUpperCase();
+  var rows = sheet.getDataRange().getValues();
+  for (var i = 1; i < rows.length; i++) {
+    if (String(rows[i][0]).trim().toUpperCase() === nombreUp) return false;
+  }
+  sheet.appendRow([nombreUp, 'UNIDAD', categoria || '']);
+  return true;
+}
+
+// La receta de un producto de reventa es una sola línea: 1 unidad del insumo vinculado.
+// Así el costo sale de la última compra (o PreciosBase) con el mismo motor que el resto de los productos.
+function _fijarRecetaReventa(producto, insumo) {
+  var sheet = getSpreadsheet().getSheetByName('Recetas');
+  if (!sheet) return;
+  var prodUp = String(producto).trim().toUpperCase();
+  if (sheet.getLastRow() > 1) {
+    var rows = sheet.getDataRange().getValues();
+    for (var j = rows.length - 1; j >= 1; j--) {
+      if (String(rows[j][0]).trim().toUpperCase() === prodUp) sheet.deleteRow(j + 1);
+    }
+  }
+  sheet.appendRow([prodUp, String(insumo).trim().toUpperCase(), 1, 'UNIDAD', 'NO']);
 }
 
 function eliminarProducto(nombre) {
